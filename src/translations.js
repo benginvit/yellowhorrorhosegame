@@ -96,7 +96,7 @@ export const translations = {
     selmaAnger: 'Selmas humör',
     selmaAngerCalm: 'Lugn',
     selmaAngerRed: 'Irriterad',
-    selmaAngerBlazing: 'Knallröd',
+    selmaAngerBlazing: 'Rasande',
     selmaHint: 'Tryck E, mellanslag eller NU! när markören är i det gröna!',
     selmaTapButton: 'NU!',
     selmaHit: 'Bra!',

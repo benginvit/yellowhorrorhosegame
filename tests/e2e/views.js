@@ -1,4 +1,5 @@
 import { IKEA_ORDER_SECONDS } from '../../src/levels/ikeaLayout.js'
+import { SELMA_INTRO_MS } from '../../src/levels/selmaLayout.js'
 
 // Fixed camera poses for the screenshot diffs (frozen, seed=1).
 // level 1 = outdoors with the house (z = -25), level 3 = classroom ("seated" intro phase), level 4 = IKEA ("phase": ordering = fixed player pose, default intro = the kitchen intro shot).
@@ -15,6 +16,9 @@ export const VIEWS = [
   { name: 'ikea-kitchen', level: 4, x: -8, z: -6, yaw: 0 }, // intro phase: the camera is the fixed intro shot
   // Selma's room (level 5, intro phase) from the player's start pose: the vanity, Selma and her hand on the table.
   { name: 'selma-room', level: 5, x: 0, z: 1.4, yaw: 0 },
+  // The nails phase (intro walked past, `advance` in clock seconds): the nail work starts, the file in her hand; once without and once with the HTML timing UI (HUD, step list, anger meter, bar; keepHud).
+  { name: 'selma-nails', level: 5, advance: SELMA_INTRO_MS / 1000 + 1, x: 0, z: 1.4, yaw: 0 },
+  { name: 'selma-nails-hud', level: 5, advance: SELMA_INTRO_MS / 1000 + 1, keepHud: true, x: 0, z: 1.4, yaw: 0 },
 ]
 
 // Lighting checks (lighting.spec.js). Luma = Rec. 709, 0-255, of the canvas
