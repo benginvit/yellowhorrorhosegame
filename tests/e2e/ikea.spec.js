@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { trackErrors, openFrozen, replayCdnFonts, expectNoErrors, setCamera, useAt, serveAndDrink, expectCarrying, AT_TRAY, AT_TABLE, AT_STATION } from './helpers.js'
 import { rasmusPositionAt, RASMUS_SEAT_POS, IKEA_ORDER_SECONDS, IKEA_BOUNDS, IKEA_DRINK_ASK_MS, IKEA_WRONG_DRINK_MS, DRINKS, CORRECT_DRINK } from '../../src/levels/ikeaLayout.js'
+import { SELMA_NAILS, SELMA_STEPS } from '../../src/levels/selmaLayout.js'
 
 // IKEA level (level 4, Rasmus) on the frozen clock. Only the "test" project matches this file (playwright.config.js).
 // The kiosk is driven through its data-testid hooks (see OrderKiosk.jsx). The IKEA
@@ -315,6 +316,30 @@ test.describe('ikea-outcomes', () => {
     await serveAndDrink(page)
     await page.locator('.victory-screen .restart-btn').click()
     await expect(page.locator('.hud-item').first()).toContainText('5: Selma')
+    expectNoErrors(errors)
+  })
+
+  test('level chain IKEA (4) -> Selma (5) -> Maria (6): the Selma intro runs, 15 hits win, the next level is Maria', async ({ page }) => {
+    const errors = trackErrors(page)
+    await replayCdnFonts(page)
+    await toOrdering(page)
+    await orderMeatballs(page)
+    await page.getByTestId('ikea-pay').click()
+    await serveAndDrink(page)
+    await page.locator('.victory-screen .restart-btn').click()
+    const hud = page.locator('.hud-item').first()
+    await expect(hud).toContainText('5: Selma')
+    const selma = () => page.evaluate(() => window.__YHH_TEST_MODE__.selma)
+    expect((await selma()).selmaPhase).toBe('intro')
+    // The intro timer registers on the frozen clock after the next advance(); step in small slices (bounded by clock time).
+    for (let i = 0; i < 40 && (await selma()).selmaPhase === 'intro'; i++) await ADVANCE(page, 0.25)
+    expect(await selma()).toEqual({ selmaPhase: 'nails', selmaNail: 0, selmaStep: SELMA_STEPS[0], selmaMistakes: 0 })
+    for (let i = 0; i < SELMA_NAILS * SELMA_STEPS.length; i++) await page.evaluate(() => window.__YHH_TEST_MODE__.stepResult(true))
+    expect((await selma()).selmaPhase).toBe('won')
+    for (let i = 0; i < 40 && !(await page.locator('.victory-screen').isVisible()); i++) await ADVANCE(page, 0.25)
+    await page.locator('.victory-screen .restart-btn').click()
+    await expect(hud).toContainText('6: Maria')
+    expect((await selma()).selmaPhase).toBeNull()
     expectNoErrors(errors)
   })
 

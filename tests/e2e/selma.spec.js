@@ -3,7 +3,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { test, expect } from '@playwright/test'
 import { trackErrors, openFrozen, replayCdnFonts, expectNoErrors, hideHud } from './helpers.js'
-import { SELMA_INTRO_MS, SELMA_EAT_MS, SELMA_WON_MS, SELMA_NAILS, SELMA_STEPS } from '../../src/levels/selmaLayout.js'
+import { SELMA_BOUNDS, SELMA_INTRO_MS, SELMA_EAT_MS, SELMA_WON_MS, SELMA_NAILS, SELMA_STEPS } from '../../src/levels/selmaLayout.js'
 import { SELMA_SHAKE_S, EAT_LUNGE_END } from '../../src/levels/selmaPose.js'
 
 // Selma level (level 5) on the frozen clock, driven through window.__YHH_TEST_MODE__.selma / stepResult().
@@ -75,6 +75,118 @@ test.describe('selma', () => {
     expectNoErrors(errors)
   })
 
+  test('real key presses in the green field: 15 hits (E and Space) -> won -> victory -> level 6 Maria', async ({ page }) => {
+    const errors = trackErrors(page)
+    await replayCdnFonts(page)
+    await toNails(page)
+    await ADVANCE(page, 0.1) // the marker timer registers on the frozen clock after the first advance
+    for (let i = 0; i < SELMA_NAILS * SELMA_STEPS.length; i++) {
+      const before = await selma(page)
+      expect(before).toMatchObject({ selmaPhase: 'nails', selmaNail: Math.floor(i / SELMA_STEPS.length), selmaStep: SELMA_STEPS[i % SELMA_STEPS.length], selmaMistakes: 0 })
+      await advanceUntil(page, true)
+      await page.keyboard.press(i % 2 ? 'Space' : 'KeyE')
+      if (i < SELMA_NAILS * SELMA_STEPS.length - 1) {
+        await expect.poll(async () => (await selma(page)).selmaStep + (await selma(page)).selmaNail).not.toBe(before.selmaStep + before.selmaNail)
+        await ADVANCE(page, 0.1) // the next moment registers its marker
+        await advanceUntil(page, false) // never press twice in the same window
+      }
+    }
+    expect(await selma(page)).toMatchObject({ selmaPhase: 'won', selmaMistakes: 0 })
+    await ADVANCE(page, 0.2)
+    await ADVANCE(page, SELMA_WON_MS / 1000)
+    await expect(page.locator('.victory-screen')).toBeVisible()
+    await page.locator('.victory-screen .restart-btn').click()
+    await expect(page.locator('.hud-item').first()).toContainText('6: Maria')
+    expectNoErrors(errors)
+  })
+
+  test('the anger meter in the HUD follows the mistakes: 0 calm, 1 annoyed, 2 furious ("Rasande"), never decreasing', async ({ page }) => {
+    const errors = trackErrors(page)
+    await replayCdnFonts(page)
+    await toNails(page)
+    const anger = page.locator('[data-testid="selma-anger"]')
+    await expect(anger).toHaveAttribute('data-anger', '0')
+    await expect(anger).toContainText('Lugn')
+    await step(page, false)
+    await expect(anger).toHaveAttribute('data-anger', '1')
+    await expect(anger).toContainText('Irriterad')
+    await step(page, true) // a hit does not calm her down
+    await expect(anger).toHaveAttribute('data-anger', '1')
+    await step(page, false)
+    await expect(anger).toHaveAttribute('data-anger', '2')
+    await expect(anger).toContainText('Rasande')
+    await expect(anger).not.toContainText('Knallröd')
+    await step(page, true)
+    await expect(anger).toHaveAttribute('data-anger', '2')
+    expect(await selma(page)).toMatchObject({ selmaPhase: 'nails', selmaMistakes: 2 })
+    expectNoErrors(errors)
+  })
+
+  test('the anger does not grow with time: 60 s without input leaves selmaMistakes and the face unchanged', async ({ page }) => {
+    const errors = trackErrors(page)
+    await replayCdnFonts(page)
+    await toNails(page)
+    await ADVANCE(page, 0.1)
+    const before = await selma(page)
+    for (let i = 0; i < 6; i++) await ADVANCE(page, 10)
+    expect(await selma(page)).toEqual(before)
+    expect(before.selmaMistakes).toBe(0)
+    await expect(page.locator('[data-testid="selma-anger"]')).toHaveAttribute('data-anger', '0')
+    await ADVANCE(page, 1) // let the pose ease
+    const face = await selma3d(page)
+    expect(face).toMatchObject({ phase: 'nails', mistakes: 0 })
+    expect(face.red).toBeLessThan(0.02)
+    expect(face.faceColor).toBe('fdd8b5')
+    expectNoErrors(errors)
+  })
+
+  test('mobile: tapping NOW! inside the green is a hit, outside is a miss; the button is on screen', async ({ browser, baseURL }) => {
+    const context = await browser.newContext({ baseURL, viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true })
+    const page = await context.newPage()
+    const errors = trackErrors(page)
+    await replayCdnFonts(page)
+    await toNails(page)
+    await ADVANCE(page, 0.1)
+    const tap = page.locator('[data-testid="selma-tap"]')
+    await expect(tap).toBeVisible()
+    await expect(tap).toContainText('NU!')
+    const box = await tap.boundingBox()
+    expect(box.y + box.height, 'the tap button is inside the viewport').toBeLessThanOrEqual(780)
+    expect(box.x).toBeGreaterThanOrEqual(0)
+    expect(box.x + box.width).toBeLessThanOrEqual(390)
+
+    await advanceUntil(page, false)
+    await tap.tap()
+    expect(await selma(page)).toMatchObject({ selmaStep: SELMA_STEPS[0], selmaMistakes: 1 })
+
+    for (let i = 0; i < 3; i++) { // a whole nail by tapping
+      await ADVANCE(page, 0.1)
+      await advanceUntil(page, true)
+      await tap.tap()
+      await expect.poll(async () => (await selma(page)).selmaStep).toBe(SELMA_STEPS[(i + 1) % SELMA_STEPS.length])
+    }
+    expect(await selma(page)).toMatchObject({ selmaNail: 1, selmaStep: SELMA_STEPS[0], selmaMistakes: 1 })
+    expectNoErrors(errors)
+    await context.close()
+  })
+
+  test('the player cannot leave the room: holding every direction for 3 s stays inside SELMA_BOUNDS', async ({ page }) => {
+    const errors = trackErrors(page)
+    await replayCdnFonts(page)
+    await toNails(page)
+    const pos = () => page.evaluate(() => { const p = window.__YHH_TEST_MODE__.camera.position; return { x: p.x, z: p.z } })
+    const inside = (p) => p.x >= SELMA_BOUNDS.minX - 0.01 && p.x <= SELMA_BOUNDS.maxX + 0.01 && p.z >= SELMA_BOUNDS.minZ - 0.01 && p.z <= SELMA_BOUNDS.maxZ + 0.01
+    for (const key of ['KeyW', 'KeyA', 'KeyS', 'KeyD']) {
+      await page.keyboard.down(key)
+      await page.evaluate(() => window.__YHH_TEST_MODE__.advance(180, 1 / 60))
+      await page.keyboard.up(key)
+      const p = await pos()
+      expect(inside(p), `${key}: (${p.x.toFixed(2)}, ${p.z.toFixed(2)}) is outside SELMA_BOUNDS`).toBe(true)
+    }
+    expect((await selma(page)).selmaPhase).toBe('nails') // walking around does not touch the game
+    expectNoErrors(errors)
+  })
+
   test('timing moment: a key press (E / Space) inside the green field is a hit, outside is a miss', async ({ page }) => {
     const errors = trackErrors(page)
     await replayCdnFonts(page)
@@ -112,12 +224,15 @@ test.describe('selma', () => {
     const clip = fs.readFileSync(new URL('../../public/sounds/sv/rasmus-kottbullar.m4a', import.meta.url))
     await page.route('**/sounds/*/selma-*.m4a', (route) => route.fulfill({ status: 200, contentType: 'audio/mp4', body: clip }))
     await page.addInitScript(() => {
-      const log = { paused: [], rejected: [], spoken: 0 }
+      const log = { paused: [], rejected: [], spoken: 0, calls: 0, played: 0 }
       window.__selmaAudio = log
       const play = HTMLMediaElement.prototype.play
       HTMLMediaElement.prototype.play = function (...args) {
         const result = play.apply(this, args)
-        if (/selma-intro/.test(this.src)) result?.catch?.((e) => log.rejected.push(e.name))
+        if (/selma-intro/.test(this.src)) {
+          log.calls += 1
+          result?.then?.(() => { log.played += 1 }, (e) => log.rejected.push(e.name))
+        }
         return result
       }
       const pause = HTMLMediaElement.prototype.pause
@@ -133,6 +248,8 @@ test.describe('selma', () => {
     await toNails(page)
     await page.waitForTimeout(300)
     const log = await page.evaluate(() => window.__selmaAudio)
+    expect(log.calls, 'the intro clip is started').toBeGreaterThan(0)
+    expect(log.played, 'the intro clip actually plays (a green test must not mean silence)').toBeGreaterThan(0)
     expect(log.paused).toEqual([])
     expect(log.rejected).not.toContain('AbortError')
     expect(log.spoken).toBe(0)
