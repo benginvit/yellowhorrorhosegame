@@ -22,7 +22,7 @@ async function open(page, view) {
   await waitFrames(page)
   await page.evaluate(() => window.__YHH_TEST_MODE__.advance(3, 0))
   // Only the 3D scene is measured: hide every HTML overlay on top of the canvas.
-  await page.addStyleTag({ content: '.ui-overlay, .mobile-controls { visibility: hidden !important; }' })
+  await page.addStyleTag({ content: '.ui-overlay, .mobile-controls, .selma-overlay { visibility: hidden !important; }' })
 }
 
 const fmt = (s) => `mean ${s.mean.toFixed(1)}, p5 ${s.p5}, p50 ${s.p50}, p95 ${s.p95}, black ${(s.blackShare * 100).toFixed(1)} %, white ${(s.whiteShare * 100).toFixed(2)} %`

@@ -154,13 +154,12 @@ const selma3d = (page) => page.evaluate(() => {
 })
 
 /**
- * Screenshot of the scene without the HUD and the stage 1 hit/miss buttons: attached to the report and written to
- * test-results/selma-screens/<name>.png (the PR screenshots; not committed).
+ * Screenshot of the 3D scene without the HUD and the timing UI (hideHud covers .ui-overlay and SelmaTiming's
+ * .selma-overlay): attached to the report and written to test-results/selma-screens/<name>.png (the PR screenshots; not committed).
  */
 const SCREENS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../test-results/selma-screens')
 async function shot(page, testInfo, name) {
   await hideHud(page)
-  await page.addStyleTag({ content: '[data-testid="selma-debug"], [data-testid="selma-hit"], [data-testid="selma-miss"] { visibility: hidden !important; }' })
   await page.evaluate(() => window.__YHH_TEST_MODE__.advance(1, 0))
   const body = await page.screenshot()
   await testInfo.attach(name, { body, contentType: 'image/png' })
