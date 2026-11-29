@@ -169,6 +169,40 @@ async function shot(page, testInfo, name) {
 }
 
 const rgb = (hex) => [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16))
+
+/**
+ * World-space y extent (min, max) of a named scene object: the corners of every descendant mesh's geometry bounding
+ * box, transformed by its world matrix. Used to check that the fringe never hangs over the eyes.
+ */
+const yExtent = (page, name) => page.evaluate((n) => {
+  const o = window.__YHH_TEST_MODE__.scene.getObjectByName(n)
+  if (!o) return null
+  o.updateWorldMatrix(true, true)
+  let min = Infinity
+  let max = -Infinity
+  o.traverse((m) => {
+    if (!m.isMesh) return
+    m.geometry.computeBoundingBox()
+    const b = m.geometry.boundingBox
+    for (const x of [b.min.x, b.max.x]) for (const y of [b.min.y, b.max.y]) for (const z of [b.min.z, b.max.z]) {
+      const v = m.localToWorld(m.position.clone().set(x, y, z))
+      min = Math.min(min, v.y)
+      max = Math.max(max, v.y)
+    }
+  })
+  return { min, max }
+}, name)
+
+/** The eyes are not hidden by the fringe: the fringe's lowest point is above the top of both eyes (world y). */
+async function expectEyesUncovered(page) {
+  const fringe = await yExtent(page, 'selma-fringe')
+  expect(fringe, 'the fringe is in the scene').not.toBeNull()
+  for (const eye of ['selma-eye-l', 'selma-eye-r']) {
+    const e = await yExtent(page, eye)
+    expect(e, `${eye} is in the scene`).not.toBeNull()
+    expect(fringe.min, `${eye}: the fringe (bottom at y ${fringe.min.toFixed(3)}) hangs over the eye (top at y ${e.max.toFixed(3)})`).toBeGreaterThan(e.max)
+  }
+}
 const POLISH = 'e0115f' // Selma.jsx POLISH
 
 test.describe('selma-3d', () => {
@@ -184,6 +218,7 @@ test.describe('selma-3d', () => {
     expect(a0.cheeks).toBeLessThan(0.02)
     expect(a0.faceColor).toBe('fdd8b5') // her skin
     expect(a0.jawVisible).toBe(false)
+    await expectEyesUncovered(page)
     await shot(page, testInfo, 'selma-anger-0')
 
     await step(page, false)
@@ -211,6 +246,7 @@ test.describe('selma-3d', () => {
     expect(g, `face ${a2.faceColor} is red`).toBeLessThan(60)
     expect(b, `face ${a2.faceColor} is red`).toBeLessThan(60)
     expect(a2.jawVisible).toBe(false)
+    await expectEyesUncovered(page) // the narrowed eyes are visible
     await shot(page, testInfo, 'selma-anger-2')
     expectNoErrors(errors)
   })
@@ -235,6 +271,7 @@ test.describe('selma-3d', () => {
     expect(mid.jawScale).toBeGreaterThan(1)
     expect(mid.lunge).toBeGreaterThan(0)
     expect(mid.lunge).toBeLessThan(1)
+    await expectEyesUncovered(page) // the black eyes with red pupils are visible above the jaw
     // Mid-lunge: the whole maw in view (the PR screenshot).
     await ADVANCE(page, eatS * 0.2)
     await shot(page, testInfo, 'selma-lost-jaw')

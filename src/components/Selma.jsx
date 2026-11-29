@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
@@ -58,6 +58,7 @@ const PALM_FRONT = 0.07 // z of the palm's front edge, where the fingers start
 const NAIL_Y = 0.03
 const HAND_SCALE = 1.45 // cartoon-big hands, so the nails read from the player's start pose (2.3 m away)
 
+const NO_EAT = Object.freeze({ stand: 0, jaw: 0, lunge: 0, bite: 1 })
 const Y_AXIS = new THREE.Vector3(0, 1, 0)
 const _a = new THREE.Vector3()
 const _b = new THREE.Vector3()
@@ -130,9 +131,10 @@ function teethRow(y, z, apexDown) {
  *     jumpscare takes over.
  *   won: all five nails painted; she lifts the hand, admires it, smiles and sways.
  *
- * Test hooks: the root group is named "selma" and its userData.selma holds the values of the last frame
- * ({ phase, mistakes, red, cheeks, eyes, shake, stand, jaw, lunge, headDistance, nails, effect }); the face mesh is
- * "selma-face", the jaw group "selma-jaw", the hand "selma-hand" and the nails "selma-nail-0".."selma-nail-4".
+ * Test hooks: in test builds the root group "selma" gets userData.selma with the values of the last frame
+ * ({ phase, mistakes, red, cheeks, eyes, shake, stand, jaw, lunge, headDistance, nails, effect }). The names exist in
+ * every build: the face mesh "selma-face", the fringe "selma-fringe", the eyes "selma-eye-l"/"selma-eye-r", the jaw
+ * group "selma-jaw", the hand "selma-hand" and the nails "selma-nail-0".."selma-nail-4".
  * No shadow casters (the red glow is a shadowless point light that only changes with the state).
  */
 function Selma({ live }) {
@@ -180,6 +182,15 @@ function Selma({ live }) {
     () => mergeGeometries([box(0.5, 0.08, 0.12, 0, 0.16, 0), box(0.04, 0.66, 0.12, -0.25, -0.15, 0), box(0.04, 0.66, 0.12, 0.25, -0.15, 0)]),
     [],
   )
+  useEffect(
+    () => () => {
+      cheekMaterial.dispose()
+      upperTeeth.dispose()
+      lowerTeeth.dispose()
+      mawGeometry.dispose()
+    },
+    [cheekMaterial, upperTeeth, lowerTeeth, mawGeometry],
+  )
 
   const s = useRef({
     phase: undefined,
@@ -220,7 +231,7 @@ function Selma({ live }) {
     const lost = selmaPhase === 'lost'
     const won = selmaPhase === 'won'
     const nailsPhase = selmaPhase === 'nails'
-    const eat = lost ? selmaEatPose(t - w.phaseStart) : { stand: 0, jaw: 0, lunge: 0, bite: 1 }
+    const eat = lost ? selmaEatPose(t - w.phaseStart) : NO_EAT
     const anger = selmaAnger(selmaMistakes)
     const shake = lost ? 0 : selmaShake(t - w.shakeStart)
     const nailStates = selmaNailStates({ selmaPhase, selmaNail, selmaStep })
@@ -418,7 +429,8 @@ function Selma({ live }) {
     glow.current.intensity = P.red * 1.6 + eat.jaw * 4
     glow.current.position.set(0, hip + HEAD_Y, 0.2)
 
-    // Test hook
+    // Test hook (test builds only; the mesh names stay in every build)
+    if (import.meta.env.VITE_TEST_MODE !== '1') return
     h.getWorldPosition(_b)
     const hud = w.hud
     hud.phase = selmaPhase
@@ -485,11 +497,11 @@ function Selma({ live }) {
           </mesh>
           {/* Blonde hair: cap, long back, two side strands, a pink bow */}
           <mesh position={[0, 0.16, -0.02]}>
-            <boxGeometry args={[0.4, 0.1, 0.4]} />
+            <boxGeometry args={[0.4, 0.1, 0.39]} />
             <meshStandardMaterial color={HAIR} />
           </mesh>
-          <mesh position={[0, 0.03, 0.19]}>
-            <boxGeometry args={[0.38, 0.09, 0.04]} />
+          <mesh name="selma-fringe" position={[0, 0.13, 0.19]}>
+            <boxGeometry args={[0.38, 0.06, 0.04]} />
             <meshStandardMaterial color={HAIR} />
           </mesh>
           <mesh position={[0, -0.12, -0.17]}>
@@ -509,7 +521,7 @@ function Selma({ live }) {
             <meshStandardMaterial color="#ff4f9a" />
           </mesh>
           {/* Eyes (scaled flat when they narrow), pupils, brows */}
-          <group ref={eyeL} position={[-0.08, 0.02, 0.18]}>
+          <group ref={eyeL} name="selma-eye-l" position={[-0.08, 0.02, 0.18]}>
             <mesh>
               <boxGeometry args={[0.08, 0.07, 0.01]} />
               <meshStandardMaterial ref={whiteL} color="#ffffff" />
@@ -519,7 +531,7 @@ function Selma({ live }) {
               <meshStandardMaterial ref={pupilL} color="#3a7bd5" />
             </mesh>
           </group>
-          <group ref={eyeR} position={[0.08, 0.02, 0.18]}>
+          <group ref={eyeR} name="selma-eye-r" position={[0.08, 0.02, 0.18]}>
             <mesh>
               <boxGeometry args={[0.08, 0.07, 0.01]} />
               <meshStandardMaterial ref={whiteR} color="#ffffff" />

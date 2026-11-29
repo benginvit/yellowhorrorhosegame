@@ -15,7 +15,7 @@ export function selmaNailStates({ selmaPhase, selmaNail, selmaStep }) {
     else if (i === selmaNail && selmaPhase === 'nails') states.push(SELMA_STEPS.indexOf(selmaStep) >= 2 ? 'done' : 'current')
     else states.push('todo')
   }
-  // The nail being dried is painted but still the current one.
+  // The nail being dried counts as 'done' (its polish is on); selmaEffectNail still points at it for the air effect.
   return states
 }
 

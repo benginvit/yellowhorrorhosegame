@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { SELMA_ROOM, SELMA_WALL, SELMA_TABLE, SELMA_SEAT_POS, SELMA_HAND_POS } from '../levels/selmaLayout'
@@ -52,6 +52,7 @@ function cylinder(r, h, x, y, z, seg = 10) {
 /** One mesh of many boxes/spheres (same material). `parts` is a list of geometries. */
 function Merged({ parts, color, emissive, emissiveIntensity = 0, roughness = 0.8, metalness = 0, receiveShadow = true, castShadow = false, transparent = false, opacity = 1 }) {
   const geometry = useMemo(() => mergeGeometries(parts), [parts])
+  useEffect(() => () => geometry.dispose(), [geometry])
   return (
     <mesh geometry={geometry} receiveShadow={receiveShadow} castShadow={castShadow}>
       <meshStandardMaterial color={color} emissive={emissive ?? '#000000'} emissiveIntensity={emissiveIntensity} roughness={roughness} metalness={metalness} transparent={transparent} opacity={opacity} />
