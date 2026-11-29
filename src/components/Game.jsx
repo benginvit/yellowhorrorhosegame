@@ -37,6 +37,7 @@ import { CLASSROOM_COLLIDERS } from '../levels/colliders/classroom'
 import { IKEA_COLLIDERS } from '../levels/colliders/ikea'
 import { SELMA_COLLIDERS } from '../levels/colliders/selma'
 import SelmaRoom from './SelmaRoom'
+import SelmaTiming from './SelmaTiming'
 import { PLAYER_START as SELMA_PLAYER_START, PLAYER_START_YAW as SELMA_PLAYER_START_YAW, SELMA_BOUNDS, SELMA_SEAT_POS } from '../levels/selmaLayout'
 import { CANVAS_DPR, CANVAS_GL, CANVAS_FRAMELOOP, TestModeProbe, onCanvasCreated, setTimer, clearTimer } from '../testMode'
 
@@ -197,8 +198,8 @@ function Game({
     )
   }
 
-  // Selma level: starts in her room, no key, no door, no chase. The scene and the hit/miss buttons are placeholders
-  // (stage 2: SelmaRoom, Selma, timing UI); the contract is gameState.selma* and onSelmaStepResult(hit).
+  // Selma level: starts in her room, no key, no door, no chase. The scene is a placeholder (stage 3: SelmaRoom, Selma);
+  // the timing UI (SelmaTiming) reports through onSelmaStepResult(hit), the HUD (SelmaStatus) is in UI.jsx.
   if (isSelmaLevel) {
     return (
       <>
@@ -220,6 +221,7 @@ function Game({
               startPosition={SELMA_PLAYER_START}
               startYaw={SELMA_PLAYER_START_YAW}
               bounds={SELMA_BOUNDS}
+              keyYaw={false}
               colliders={SELMA_COLLIDERS}
             />
             <ColliderDebug colliders={SELMA_COLLIDERS} />
@@ -227,15 +229,7 @@ function Game({
           </Suspense>
           <HorrorEffects />
         </Canvas>
-        {(import.meta.env.VITE_TEST_MODE === '1' || import.meta.env.VITE_LEVEL_SELECT === '1') && gameState.selmaPhase === 'nails' && (
-          <div style={{ position: 'fixed', bottom: 20, left: '50%', transform: 'translateX(-50%)', zIndex: 5000, display: 'flex', gap: 12 }}>
-            <button data-testid="selma-hit" onClick={() => onSelmaStepResult(true)}>Träff</button>
-            <button data-testid="selma-miss" onClick={() => onSelmaStepResult(false)}>Miss</button>
-            <span data-testid="selma-debug" style={{ color: '#fff' }}>
-              {gameState.selmaPhase} nagel {gameState.selmaNail + 1}/5 {gameState.selmaStep} fel {gameState.selmaMistakes}/3
-            </span>
-          </div>
-        )}
+        <SelmaTiming gameState={gameState} language={language} onStepResult={onSelmaStepResult} />
       </>
     )
   }

@@ -15,6 +15,7 @@ function Player({
   bounds = null, // optional { minX, maxX, minZ, maxZ } rectangle the player stays inside (replaces the outdoor limits)
   pose = null, // optional { position: [x, y, z], yaw, locked }: while locked the camera eases to that pose and the player can only look around a little; unlocking eases back to where the player stood
   lock = null, // optional ref { current: { frozen } }, read every frame: frozen stops the movement, the view still turns and the position is kept (unlike isLocked, which resets it)
+  keyYaw = true, // false: Q / E do not turn the view (Selma level: E is the action key); the arrow keys still do
   colliders = null // optional list of { minX, maxX, minZ, maxZ } boxes (walls, furniture) the player cannot walk through (normal walking only, a locked pose moves the camera itself); see utils/collision.js
 }) {
   const { camera } = useThree()
@@ -88,10 +89,10 @@ function Player({
     // Keyboard rotation controls
     const rotSpeed = rotateSpeed * delta
 
-    if (keys.current['ArrowLeft'] || keys.current['KeyQ']) {
+    if (keys.current['ArrowLeft'] || (keyYaw && keys.current['KeyQ'])) {
       rotation.current.yaw += rotSpeed
     }
-    if (keys.current['ArrowRight'] || keys.current['KeyE']) {
+    if (keys.current['ArrowRight'] || (keyYaw && keys.current['KeyE'])) {
       rotation.current.yaw -= rotSpeed
     }
     if (keys.current['ArrowUp']) {

@@ -4,6 +4,7 @@ import { getTranslation } from '../translations'
 import { IKEA_ORDER_SECONDS } from '../levels/ikeaLayout'
 import IkeaObjective from './IkeaObjective'
 import IkeaHud from './IkeaHud'
+import SelmaStatus from './SelmaStatus'
 
 function UI({ gameState, levels, language, onSelectLanguage, onStart, onRestart, onContinue }) {
   const currentLevel = levels[gameState.currentLevel - 1]
@@ -134,6 +135,8 @@ function UI({ gameState, levels, language, onSelectLanguage, onStart, onRestart,
                   timeLeft={gameState.ikeaTimeLeft}
                 />
               </>
+            ) : currentLevel.name === 'Selma' ? (
+              <SelmaStatus gameState={gameState} language={language} />
             ) : (
               <>
                 <div className={`hud-item ${gameState.hasKey ? 'has-key' : ''}`}>
