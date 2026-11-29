@@ -1,3 +1,4 @@
+import fs from 'node:fs'
 import { test, expect } from '@playwright/test'
 import { trackErrors, openFrozen, replayCdnFonts, expectNoErrors } from './helpers.js'
 import { SELMA_INTRO_MS, SELMA_EAT_MS, SELMA_WON_MS, SELMA_NAILS, SELMA_STEPS } from '../../src/levels/selmaLayout.js'
@@ -99,6 +100,39 @@ test.describe('selma', () => {
     await advanceUntil(page, true)
     await page.locator('[data-testid="selma-tap"]').dispatchEvent('pointerdown')
     expect(await selma(page)).toMatchObject({ selmaStep: SELMA_STEPS[2], selmaMistakes: 1 })
+    expectNoErrors(errors)
+  })
+
+  test('a real intro clip is not cut off by the music effect (no pause / AbortError, no synthetic speech)', async ({ page }) => {
+    const errors = trackErrors(page)
+    await replayCdnFonts(page)
+    const clip = fs.readFileSync(new URL('../../public/sounds/sv/rasmus-kottbullar.m4a', import.meta.url))
+    await page.route('**/sounds/*/selma-*.m4a', (route) => route.fulfill({ status: 200, contentType: 'audio/mp4', body: clip }))
+    await page.addInitScript(() => {
+      const log = { paused: [], rejected: [], spoken: 0 }
+      window.__selmaAudio = log
+      const play = HTMLMediaElement.prototype.play
+      HTMLMediaElement.prototype.play = function (...args) {
+        const result = play.apply(this, args)
+        if (/selma-intro/.test(this.src)) result?.catch?.((e) => log.rejected.push(e.name))
+        return result
+      }
+      const pause = HTMLMediaElement.prototype.pause
+      HTMLMediaElement.prototype.pause = function (...args) {
+        if (/selma-intro/.test(this.src)) log.paused.push(this.src)
+        return pause.apply(this, args)
+      }
+      if (window.speechSynthesis) {
+        const speak = window.speechSynthesis.speak.bind(window.speechSynthesis)
+        window.speechSynthesis.speak = (u) => { log.spoken += 1; return speak(u) }
+      }
+    })
+    await toNails(page)
+    await page.waitForTimeout(300)
+    const log = await page.evaluate(() => window.__selmaAudio)
+    expect(log.paused).toEqual([])
+    expect(log.rejected).not.toContain('AbortError')
+    expect(log.spoken).toBe(0)
     expectNoErrors(errors)
   })
 })

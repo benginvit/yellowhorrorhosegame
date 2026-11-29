@@ -25,6 +25,9 @@ export function selmaTiming(nail) {
   }
 }
 
+// Selma's voice clips (public/sounds/<lang>/selma-<action>.m4a) -> translation key of the line (caption and synthetic fallback).
+export const SELMA_LINE_KEYS = { intro: 'selmaLineIntro', fail1: 'selmaLineFail1', fail2: 'selmaLineFail2', lose: 'selmaLineLose', win: 'selmaLineWin' }
+
 // Smallest distance (fraction of the bar) between the green field and either end of the bar, so the marker's start (0) is never inside it.
 export const SELMA_FIELD_MARGIN = 0.1
 

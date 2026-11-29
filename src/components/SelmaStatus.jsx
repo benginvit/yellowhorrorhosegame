@@ -1,7 +1,7 @@
 import { getTranslation } from '../translations'
 import { SELMA_NAILS, SELMA_STEPS } from '../levels/selmaLayout'
 
-const STEP_ICONS = { file: '🪥', polish: '💅', dry: '💨' }
+const STEP_ICONS = { file: '✨', polish: '💅', dry: '💨' }
 // Selma's anger by mistakes: calm -> red -> bright red (the 3rd mistake is 'lost').
 const ANGER = [
   { face: '🙂', key: 'selmaAngerCalm' },

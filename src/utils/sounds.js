@@ -1,6 +1,7 @@
 // Sound effects using Web Audio API
 import { setTimer, clearTimer } from '../testMode'
 import { getTranslation } from '../translations'
+import { SELMA_LINE_KEYS } from '../levels/selmaLayout'
 
 let audioContext = null
 
@@ -309,13 +310,13 @@ function playFallbackSound(action, characterName, language) {
 
 // Selma's temporary voice until public/sounds/<lang>/selma-<action>.m4a exist: synthetic speech (a high, quick voice)
 // from the translations, plus a generated growl / jaw sound. Silent where speechSynthesis is missing.
-const SELMA_LINES = { intro: 'selmaLineIntro', fail1: 'selmaLineFail1', fail2: 'selmaLineFail2', lose: 'selmaLineLose', win: 'selmaLineWin' }
 function playSelmaFallback(action, language = 'en') {
   if (action === 'lose') {
     playGrowlSound()
-    setTimer(playJawSound, 700)
+    const generation = soundGeneration
+    setTimer(() => { if (generation === soundGeneration) playJawSound() }, 700) // not after stopAllSounds
   }
-  const key = SELMA_LINES[action]
+  const key = SELMA_LINE_KEYS[action]
   const synth = typeof window !== 'undefined' ? window.speechSynthesis : null
   if (!key || !synth || typeof SpeechSynthesisUtterance === 'undefined') return
   const utterance = new SpeechSynthesisUtterance(getTranslation(language, key))

@@ -2,14 +2,15 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { IS_FROZEN, setTimer, clearTimer, setTimerInterval, clearTimerInterval } from '../testMode'
 import { playVoiceRecording, playPlingSound, playGrowlSound } from '../utils/sounds'
 import { getTranslation } from '../translations'
-import { selmaTiming, selmaMarkerPos, selmaFieldStart, selmaInField } from '../levels/selmaLayout'
+import { SELMA_LINE_KEYS, SELMA_MAX_MISTAKES, selmaTiming, selmaMarkerPos, selmaFieldStart, selmaInField } from '../levels/selmaLayout'
 
 const TICK_MS = 16
 const FEEDBACK_MS = 450
 const CAPTION_MS = 2500
 
-// Voice clips of the Selma level (public/sounds/<lang>/selma-<action>.m4a, see VOICE_RECORDING_GUIDE.md) and their captions.
-const CAPTION_KEYS = { intro: 'selmaLineIntro', fail1: 'selmaLineFail1', fail2: 'selmaLineFail2', lose: 'selmaLineLose', win: 'selmaLineWin' }
+// App's music effect calls stopVoiceRecordings() in the commit that mounts this component (level start); a clip started
+// before that would be paused, so the intro starts a moment later.
+const INTRO_DELAY_MS = 300
 
 /**
  * Timing moment of the Selma level (DOM overlay): a marker sweeps across a bar with a green field. E, Space or a tap on the
@@ -39,10 +40,11 @@ function SelmaTiming({ gameState, language, onStepResult }) {
   const pressedRef = useRef(false) // one press per moment: cleared when the next moment starts
   const feedbackTimerRef = useRef(null)
   const captionTimerRef = useRef(null)
+  const voiceTimerRef = useRef(null)
   const languageRef = useRef(language)
   languageRef.current = language
   const roundRef = useRef({})
-  roundRef.current = { active, fieldStart, fieldWidth, onStepResult }
+  roundRef.current = { active, fieldStart, fieldWidth, mistakes, onStepResult }
 
   // The marker of the current moment: starts at 0 on every new moment (new step, or the same one again after a miss).
   useEffect(() => {
@@ -62,8 +64,16 @@ function SelmaTiming({ gameState, language, onStepResult }) {
     return () => clearTimerInterval(id)
   }, [active, momentKey, markerSpeed])
 
-  const say = useCallback((action) => {
-    try { playVoiceRecording('Selma', action, languageRef.current) } catch (e) { /* audio blocked: the caption still shows */ }
+  const say = useCallback((action, delayMs = 0) => {
+    const play = () => {
+      try { playVoiceRecording('Selma', action, languageRef.current || 'en') } catch (e) { /* audio blocked: the caption still shows */ }
+    }
+    if (delayMs > 0) {
+      clearTimer(voiceTimerRef.current)
+      voiceTimerRef.current = setTimer(play, delayMs)
+    } else {
+      play()
+    }
     setCaption(action)
     clearTimer(captionTimerRef.current)
     captionTimerRef.current = setTimer(() => setCaption(null), CAPTION_MS)
@@ -75,23 +85,25 @@ function SelmaTiming({ gameState, language, onStepResult }) {
     const prev = prevRef.current
     prevRef.current = { phase, mistakes }
     if (phase !== prev.phase) {
-      if (phase === 'intro') say('intro')
+      if (phase === 'intro') say('intro', INTRO_DELAY_MS)
       else if (phase === 'lost') say('lose')
       else if (phase === 'won') say('win')
     } else if (phase === 'nails' && mistakes > prev.mistakes && mistakes <= 2) {
       say(mistakes === 1 ? 'fail1' : 'fail2')
     }
   }, [phase, mistakes, say])
-  useEffect(() => { if (phase === 'intro') say('intro') }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (phase === 'intro') say('intro', INTRO_DELAY_MS) }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => () => { clearTimer(feedbackTimerRef.current); clearTimer(captionTimerRef.current) }, [])
+  useEffect(() => () => { clearTimer(feedbackTimerRef.current); clearTimer(captionTimerRef.current); clearTimer(voiceTimerRef.current) }, [])
 
   const press = useCallback(() => {
-    const { active: isActive, fieldStart: start, fieldWidth: width, onStepResult: report } = roundRef.current
+    const { active: isActive, fieldStart: start, fieldWidth: width, mistakes: made, onStepResult: report } = roundRef.current
     if (!isActive || pressedRef.current) return
     pressedRef.current = true
     const hit = selmaInField(posRef.current, start, width)
-    try { (hit ? playPlingSound : playGrowlSound)() } catch (e) { /* audio blocked: the visual feedback still shows */ }
+    // The 3rd mistake loses the level: the 'lose' clip brings its own growl.
+    const losing = !hit && made + 1 >= SELMA_MAX_MISTAKES
+    try { if (hit) playPlingSound(); else if (!losing) playGrowlSound() } catch (e) { /* audio blocked: the visual feedback still shows */ }
     setFeedback((f) => ({ hit, n: (f?.n ?? 0) + 1 }))
     clearTimer(feedbackTimerRef.current)
     feedbackTimerRef.current = setTimer(() => setFeedback(null), FEEDBACK_MS)
@@ -100,7 +112,7 @@ function SelmaTiming({ gameState, language, onStepResult }) {
 
   useEffect(() => {
     const onKeyDown = (e) => {
-      if (e.repeat || !(e.code === 'KeyE' || e.code === 'Space')) return
+      if (e.repeat || !roundRef.current.active || !(e.code === 'KeyE' || e.code === 'Space')) return
       e.preventDefault()
       press()
     }
@@ -111,7 +123,7 @@ function SelmaTiming({ gameState, language, onStepResult }) {
   const inField = selmaInField(pos, fieldStart, fieldWidth)
   return (
     <div className="selma-overlay">
-      {caption && <div className="selma-caption" data-testid="selma-caption" data-line={caption}>{t(CAPTION_KEYS[caption])}</div>}
+      {caption && <div className="selma-caption" data-testid="selma-caption" data-line={caption}>{t(SELMA_LINE_KEYS[caption])}</div>}
       {active && (
         <div
           className="selma-timing"

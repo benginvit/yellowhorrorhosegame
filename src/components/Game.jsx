@@ -221,6 +221,7 @@ function Game({
               startPosition={SELMA_PLAYER_START}
               startYaw={SELMA_PLAYER_START_YAW}
               bounds={SELMA_BOUNDS}
+              keyYaw={false}
               colliders={SELMA_COLLIDERS}
             />
             <ColliderDebug colliders={SELMA_COLLIDERS} />
