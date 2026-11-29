@@ -35,6 +35,7 @@ const readBaseline = () => (fs.existsSync(BASELINE_FILE) ? JSON.parse(fs.readFil
 const SCENARIOS = [
   { name: 'outdoor-level1', level: 1 },
   { name: 'classroom-level3', level: 3 },
+  { name: 'selma-level5', level: 5 },
 ]
 
 const percentile = (sorted, p) => sorted[Math.min(sorted.length - 1, Math.ceil(sorted.length * p) - 1)]

@@ -106,9 +106,28 @@ export const IKEA_LIGHTING = {
   kitchenLight: { color: '#cfe6ff', intensity: 60, distance: 22, decay: 2, position: [-16, 3.8, -11] },
 }
 
+// Selma's room (level 5): dim, pink-tinted horror light. A single shadow caster, the ceiling
+// directional, placed so the furniture throws long shadows toward the door. The warm pool on the
+// vanity is the desk lamp in SelmaRoom.jsx (a shadowless point light); the fog keeps the corners dark
+// and the room is small, so it starts close. Flashlight: none (she wants the lamp on).
+export const SELMA_LIGHTING = {
+  ambient: { color: '#d9a8c8', intensity: 0.5 },
+  directional: {
+    color: '#c9b4ff',
+    intensity: 0.45,
+    position: [-3, 6, 4],
+    castShadow: true,
+    shadowMapSize: [1024, 1024],
+    shadowCamera: 6,
+  },
+  fog: { color: '#1b0d18', near: 4, far: 13 },
+  flashlight: null,
+}
+
 const VARIANTS = {
   classroom: CLASSROOM_LIGHTING,
   ikea: IKEA_LIGHTING,
+  selma: SELMA_LIGHTING,
   outdoor: OUTDOOR_LIGHTING,
   houseInterior: HOUSE_INTERIOR_LIGHTING,
 }

@@ -13,6 +13,8 @@ export const VIEWS = [
   // Ordering at progress 0.5 (20 s of the 40 s walked, `advance` in clock seconds): Rasmus is in the 3D view, the HTML side panel is kept (keepHud).
   { name: 'ikea-ordering-rasmus', level: 4, phase: 'ordering', advance: IKEA_ORDER_SECONDS / 2, keepHud: true, x: 0, z: 3, yaw: 0 },
   { name: 'ikea-kitchen', level: 4, x: -8, z: -6, yaw: 0 }, // intro phase: the camera is the fixed intro shot
+  // Selma's room (level 5, intro phase) from the player's start pose: the vanity, Selma and her hand on the table.
+  { name: 'selma-room', level: 5, x: 0, z: 1.4, yaw: 0 },
 ]
 
 // Lighting checks (lighting.spec.js). Luma = Rec. 709, 0-255, of the canvas
@@ -29,6 +31,7 @@ export const LIGHT_VIEWS = [
   // bubble (<Text>) suspends the scene for its font (see collision.spec.js). Straight down the room from x = 0 the fogged far
   // wall and ceiling push the black share over 10 %.
   { name: 'house-interior', level: 2, inside: true, x: -3, z: -19.5, yaw: 0, shadowScene: 'house interior', flicker: true },
+  { name: 'selma-room', level: 5, x: 0, z: 1.4, yaw: 0, shadowScene: 'selma', flicker: true },
 ]
 
 export const LIGHT_LIMITS = {

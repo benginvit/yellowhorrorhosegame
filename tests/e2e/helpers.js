@@ -150,9 +150,9 @@ export async function waitFrames(page, n = 2) {
   }), n)
 }
 
-/** Hide the HTML HUD so screenshots only contain the 3D scene. */
+/** Hide the HTML HUD (and Selma's timing overlay, SelmaTiming.jsx) so screenshots only contain the 3D scene. */
 export async function hideHud(page) {
-  await page.addStyleTag({ content: '.ui-overlay { visibility: hidden !important; }' })
+  await page.addStyleTag({ content: '.ui-overlay, .selma-overlay { visibility: hidden !important; }' })
 }
 
 /**
