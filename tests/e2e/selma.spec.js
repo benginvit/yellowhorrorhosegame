@@ -1,7 +1,10 @@
 import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { test, expect } from '@playwright/test'
-import { trackErrors, openFrozen, replayCdnFonts, expectNoErrors } from './helpers.js'
+import { trackErrors, openFrozen, replayCdnFonts, expectNoErrors, hideHud } from './helpers.js'
 import { SELMA_INTRO_MS, SELMA_EAT_MS, SELMA_WON_MS, SELMA_NAILS, SELMA_STEPS } from '../../src/levels/selmaLayout.js'
+import { SELMA_SHAKE_S, EAT_LUNGE_END } from '../../src/levels/selmaPose.js'
 
 // Selma level (level 5) on the frozen clock, driven through window.__YHH_TEST_MODE__.selma / stepResult().
 // Only the "test" project matches this file (playwright.config.js).
@@ -133,6 +136,144 @@ test.describe('selma', () => {
     expect(log.paused).toEqual([])
     expect(log.rejected).not.toContain('AbortError')
     expect(log.spoken).toBe(0)
+    expectNoErrors(errors)
+  })
+})
+
+// --- 3D (Selma.jsx, BENG-175): read through the scene hooks (the group "selma" and its userData.selma, see Selma.jsx).
+const selma3d = (page) => page.evaluate(() => {
+  const api = window.__YHH_TEST_MODE__
+  const root = api.scene.getObjectByName('selma')
+  if (!root) return null
+  const face = api.scene.getObjectByName('selma-face')
+  const jaw = api.scene.getObjectByName('selma-jaw')
+  const nails = []
+  for (let i = 0; i < 5; i++) nails.push(api.scene.getObjectByName(`selma-nail-${i}`)?.material.color.getHexString() ?? null)
+  const hud = root.userData.selma
+  return { ...hud, faceColor: face.material.color.getHexString(), jawVisible: jaw.visible, jawScale: jaw.scale.x, nailColors: nails }
+})
+
+/**
+ * Screenshot of the scene without the HUD and the stage 1 hit/miss buttons: attached to the report and written to
+ * test-results/selma-screens/<name>.png (the PR screenshots; not committed).
+ */
+const SCREENS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../test-results/selma-screens')
+async function shot(page, testInfo, name) {
+  await hideHud(page)
+  await page.addStyleTag({ content: '[data-testid="selma-debug"], [data-testid="selma-hit"], [data-testid="selma-miss"] { visibility: hidden !important; }' })
+  await page.evaluate(() => window.__YHH_TEST_MODE__.advance(1, 0))
+  const body = await page.screenshot()
+  await testInfo.attach(name, { body, contentType: 'image/png' })
+  fs.mkdirSync(SCREENS_DIR, { recursive: true })
+  fs.writeFileSync(path.join(SCREENS_DIR, `${name}.png`), body)
+}
+
+const rgb = (hex) => [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16))
+const POLISH = 'e0115f' // Selma.jsx POLISH
+
+test.describe('selma-3d', () => {
+  test('anger in 3D follows selmaMistakes: 0 normal, 1 pink cheeks, 2 red face with narrowed eyes; each mistake shakes her', async ({ page }, testInfo) => {
+    const errors = trackErrors(page)
+    await replayCdnFonts(page)
+    await toNails(page)
+    await ADVANCE(page, 1) // the pose eases onto the state
+    const a0 = await selma3d(page)
+    expect(a0).not.toBeNull()
+    expect(a0).toMatchObject({ phase: 'nails', mistakes: 0, effect: 'file', nails: ['current', 'todo', 'todo', 'todo', 'todo'] })
+    expect(a0.red).toBeLessThan(0.02)
+    expect(a0.cheeks).toBeLessThan(0.02)
+    expect(a0.faceColor).toBe('fdd8b5') // her skin
+    expect(a0.jawVisible).toBe(false)
+    await shot(page, testInfo, 'selma-anger-0')
+
+    await step(page, false)
+    await page.evaluate(() => window.__YHH_TEST_MODE__.advance(3, 1 / 60)) // the shake has just started
+    expect((await selma3d(page)).shake).toBeGreaterThan(0.5)
+    await ADVANCE(page, SELMA_SHAKE_S + 1)
+    const a1 = await selma3d(page)
+    expect(a1).toMatchObject({ mistakes: 1, shake: 0 })
+    expect(a1.cheeks).toBeGreaterThan(0.95) // pink cheeks
+    expect(a1.red).toBeGreaterThan(0.1)
+    expect(a1.red).toBeLessThan(0.5) // not red yet
+    expect(a1.eyes).toBeLessThan(0.3)
+    await shot(page, testInfo, 'selma-anger-1')
+
+    await step(page, false)
+    await page.evaluate(() => window.__YHH_TEST_MODE__.advance(3, 1 / 60))
+    expect((await selma3d(page)).shake).toBeGreaterThan(0.5)
+    await ADVANCE(page, SELMA_SHAKE_S + 1)
+    const a2 = await selma3d(page)
+    expect(a2).toMatchObject({ mistakes: 2, phase: 'nails' })
+    expect(a2.red).toBeGreaterThan(0.95) // bright red
+    expect(a2.eyes).toBeGreaterThan(0.6) // narrowed
+    const [r, g, b] = rgb(a2.faceColor)
+    expect(r, `face ${a2.faceColor} is red`).toBeGreaterThan(200)
+    expect(g, `face ${a2.faceColor} is red`).toBeLessThan(60)
+    expect(b, `face ${a2.faceColor} is red`).toBeLessThan(60)
+    expect(a2.jawVisible).toBe(false)
+    await shot(page, testInfo, 'selma-anger-2')
+    expectNoErrors(errors)
+  })
+
+  test('lost: Selma stands up, the mouth grows into a jaw with teeth and lunges at the camera within SELMA_EAT_MS', async ({ page }, testInfo) => {
+    const errors = trackErrors(page)
+    await replayCdnFonts(page)
+    await toNails(page)
+    for (let i = 0; i < 3; i++) await step(page, false)
+    expect((await selma(page)).selmaPhase).toBe('lost')
+    const eatS = SELMA_EAT_MS / 1000
+    await ADVANCE(page, 0.1)
+    const start = await selma3d(page)
+    expect(start.phase).toBe('lost')
+    expect(start.lunge).toBe(0)
+    // Half-way: standing, the jaw at full size, on her way at the player, mouth open.
+    await ADVANCE(page, eatS * 0.6)
+    const mid = await selma3d(page)
+    expect(mid.stand).toBe(1)
+    expect(mid.jaw).toBe(1)
+    expect(mid.jawVisible).toBe(true)
+    expect(mid.jawScale).toBeGreaterThan(1)
+    expect(mid.lunge).toBeGreaterThan(0)
+    expect(mid.lunge).toBeLessThan(1)
+    // Mid-lunge: the whole maw in view (the PR screenshot).
+    await ADVANCE(page, eatS * 0.2)
+    await shot(page, testInfo, 'selma-lost-jaw')
+    // The lunge is over before the eat time is (EAT_LUNGE_END), with the jaw in the camera; the jumpscare takes over
+    // at SELMA_EAT_MS. Stepped finely (bounded by clock time) because the scene sees 'lost' a frame after App's timer starts.
+    let end = mid
+    for (let i = 0; i < 40 && end.lunge < 1; i++) {
+      await page.evaluate(() => window.__YHH_TEST_MODE__.advance(3, 1 / 60))
+      end = await selma3d(page)
+    }
+    expect(end.lunge).toBe(1)
+    expect(end.headDistance, 'her head is in the camera').toBeLessThan(1.1)
+    await expect(page.locator('.game-over-screen')).toHaveCount(0)
+    await shot(page, testInfo, 'selma-lost-jaw-end')
+    await ADVANCE(page, eatS * (1 - EAT_LUNGE_END) + 0.3)
+    await expect(page.locator('.game-over-screen')).toHaveCount(1) // (hidden with the HUD by shot(); the loss flow above checks it visible)
+    expectNoErrors(errors)
+  })
+
+  test('won: all five nails painted and Selma admires her hand', async ({ page }, testInfo) => {
+    const errors = trackErrors(page)
+    await replayCdnFonts(page)
+    await toNails(page)
+    // Nail 3 half done: three painted, the fourth marked, the brush out.
+    for (let i = 0; i < 3 * SELMA_STEPS.length + 1; i++) await step(page, true)
+    await ADVANCE(page, 0.5)
+    const mid = await selma3d(page)
+    expect(mid).toMatchObject({ phase: 'nails', effect: 'polish', nails: ['done', 'done', 'done', 'current', 'todo'] })
+    expect(mid.nailColors.slice(0, 3)).toEqual([POLISH, POLISH, POLISH])
+    expect(mid.nailColors[4]).not.toBe(POLISH)
+    for (let i = 3 * SELMA_STEPS.length + 1; i < SELMA_NAILS * SELMA_STEPS.length; i++) await step(page, true)
+    expect((await selma(page)).selmaPhase).toBe('won')
+    await ADVANCE(page, 1)
+    const won = await selma3d(page)
+    expect(won).toMatchObject({ phase: 'won', effect: null, nails: Array(SELMA_NAILS).fill('done') })
+    expect(won.nailColors).toEqual(Array(SELMA_NAILS).fill(POLISH))
+    expect(won.red).toBeLessThan(0.05)
+    expect(won.jawVisible).toBe(false)
+    await shot(page, testInfo, 'selma-won')
     expectNoErrors(errors)
   })
 })

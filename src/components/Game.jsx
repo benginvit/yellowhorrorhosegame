@@ -38,7 +38,8 @@ import { IKEA_COLLIDERS } from '../levels/colliders/ikea'
 import { SELMA_COLLIDERS } from '../levels/colliders/selma'
 import SelmaRoom from './SelmaRoom'
 import SelmaTiming from './SelmaTiming'
-import { PLAYER_START as SELMA_PLAYER_START, PLAYER_START_YAW as SELMA_PLAYER_START_YAW, SELMA_BOUNDS, SELMA_SEAT_POS } from '../levels/selmaLayout'
+import Selma from './Selma'
+import { PLAYER_START as SELMA_PLAYER_START, PLAYER_START_YAW as SELMA_PLAYER_START_YAW, SELMA_BOUNDS, SELMA_STEPS } from '../levels/selmaLayout'
 import { CANVAS_DPR, CANVAS_GL, CANVAS_FRAMELOOP, TestModeProbe, onCanvasCreated, setTimer, clearTimer } from '../testMode'
 
 const CLASSROOM_START = [0, 1.6, 2]
@@ -102,6 +103,17 @@ function Game({
       // After the wrong drink Rasmus runs at the player and the player cannot walk away (the view still turns;
       // isLocked would reset the position).
       frozen: gameState.ikeaPhase === 'lost' && gameState.ikeaLoseReason === 'wrongDrink',
+    })
+  }
+
+  // Selma's state for the scene (Selma.jsx reads it every frame), mirrored during this render for the same reason as ikeaLive.
+  const selmaLive = useRef({ selmaPhase: null, selmaNail: 0, selmaStep: SELMA_STEPS[0], selmaMistakes: 0 })
+  if (isSelmaLevel) {
+    Object.assign(selmaLive.current, {
+      selmaPhase: gameState.selmaPhase,
+      selmaNail: gameState.selmaNail,
+      selmaStep: gameState.selmaStep,
+      selmaMistakes: gameState.selmaMistakes,
     })
   }
 
@@ -198,8 +210,9 @@ function Game({
     )
   }
 
-  // Selma level: starts in her room, no key, no door, no chase. The scene is a placeholder (stage 3: SelmaRoom, Selma);
-  // the timing UI (SelmaTiming) reports through onSelmaStepResult(hit), the HUD (SelmaStatus) is in UI.jsx.
+  // Selma level: starts in her room, no key, no door, no chase. SelmaRoom and Selma are the 3D (BENG-175, Selma reads the
+  // state through selmaLive); the timing UI (SelmaTiming, BENG-176) reports through onSelmaStepResult(hit), the HUD
+  // (SelmaStatus) is in UI.jsx.
   if (isSelmaLevel) {
     return (
       <>
@@ -211,10 +224,10 @@ function Game({
           onCreated={onCanvasCreated}
           camera={{ fov: 75, position: SELMA_PLAYER_START }}
         >
-          <Lighting variant="classroom" />
+          <Lighting variant="selma" />
           <Suspense fallback={null}>
             <SelmaRoom />
-            <Character level={level} language={language} stationary startPosition={[SELMA_SEAT_POS[0], 0.9, SELMA_SEAT_POS[2]]} />
+            <Selma live={selmaLive} />
             <Player
               mobileMovement={mobileMovement}
               mobileRotation={mobileRotation}
