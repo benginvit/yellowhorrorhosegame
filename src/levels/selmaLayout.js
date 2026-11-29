@@ -25,6 +25,30 @@ export function selmaTiming(nail) {
   }
 }
 
+// Smallest distance (fraction of the bar) between the green field and either end of the bar, so the marker's start (0) is never inside it.
+export const SELMA_FIELD_MARGIN = 0.1
+
+/** Marker position 0..1 after `elapsedMs` of one moment: it sweeps 0 -> 1 -> 0 ... at `markerSpeed` bar lengths per second. */
+export function selmaMarkerPos(elapsedMs, markerSpeed) {
+  const p = ((elapsedMs / 1000) * markerSpeed) % 2
+  return p <= 1 ? p : 2 - p
+}
+
+/**
+ * Where the green field starts (0..1 of the bar) for a moment: a fixed pseudo-random spot per nail, step and attempt
+ * (`attempt` = mistakes so far, so a repeated moment gets a new spot), identical in every run for the tests.
+ */
+export function selmaFieldStart(nail, step, attempt, fieldWidth) {
+  const n = nail * 31 + Math.max(0, SELMA_STEPS.indexOf(step)) * 7 + attempt * 13 + 5
+  const unit = ((Math.sin(n * 12.9898) * 43758.5453) % 1 + 1) % 1
+  const min = SELMA_FIELD_MARGIN
+  const max = 1 - SELMA_FIELD_MARGIN - fieldWidth
+  return min + (max - min) * unit
+}
+
+/** True when marker position `pos` is inside the green field [start, start + width]. */
+export const selmaInField = (pos, start, width) => pos >= start && pos <= start + width
+
 // 'intro' lasts this long (ms) before 'nails' starts (Selma: "Fixa mina naglar!").
 export const SELMA_INTRO_MS = 4000
 // From the 3rd mistake ('lost') to the jumpscare and game over (ms): Selma's mouth grows and she lunges.

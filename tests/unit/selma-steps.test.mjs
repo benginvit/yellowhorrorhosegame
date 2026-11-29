@@ -53,3 +53,28 @@ test('the player cannot leave the room', () => {
     assert.ok(p.x > minX && p.x < maxX && p.z > minZ && p.z < maxZ, `${dx},${dz} -> ${p.x},${p.z}`)
   }
 })
+
+test('marker sweeps 0 -> 1 -> 0 at markerSpeed bar lengths per second', () => {
+  assert.equal(L.selmaMarkerPos(0, 1), 0)
+  assert.equal(L.selmaMarkerPos(500, 1), 0.5)
+  assert.equal(L.selmaMarkerPos(1000, 1), 1)
+  assert.equal(L.selmaMarkerPos(1500, 1), 0.5)
+  assert.ok(Math.abs(L.selmaMarkerPos(2000, 1)) < 1e-9)
+  assert.ok(Math.abs(L.selmaMarkerPos(1250, 0.8) - 1) < 1e-9)
+})
+
+test('the green field stays on the bar, away from the marker start, and a repeated moment moves it', () => {
+  for (let nail = 0; nail < L.SELMA_NAILS; nail++) {
+    const { fieldWidth } = L.selmaTiming(nail)
+    for (const step of L.SELMA_STEPS) {
+      for (let attempt = 0; attempt < L.SELMA_MAX_MISTAKES; attempt++) {
+        const start = L.selmaFieldStart(nail, step, attempt, fieldWidth)
+        assert.ok(start >= L.SELMA_FIELD_MARGIN - 1e-9 && start + fieldWidth <= 1 - L.SELMA_FIELD_MARGIN + 1e-9)
+        assert.equal(L.selmaInField(0, start, fieldWidth), false)
+        assert.equal(L.selmaFieldStart(nail, step, attempt, fieldWidth), start)
+      }
+    }
+  }
+  assert.equal(L.selmaInField(0.5, 0.4, 0.2), true)
+  assert.equal(L.selmaInField(0.7, 0.4, 0.2), false)
+})

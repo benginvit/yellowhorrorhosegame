@@ -1,5 +1,6 @@
 // Sound effects using Web Audio API
 import { setTimer, clearTimer } from '../testMode'
+import { getTranslation } from '../translations'
 
 let audioContext = null
 
@@ -123,24 +124,36 @@ export const preloadAudioFiles = (language = 'sv') => {
 // Play custom voice recording (uses preloaded audio if available)
 const voiceVolume = (characterName) => (characterName === 'Rasmus' ? 1.0 : 0.7)
 
-// Rasmus' lines are ducked over the music; the ducking ends when the clip ends, fails or is stopped.
+// Ducks the music until `subscribe`'s release callback runs; the ducking also ends after a safety timeout.
+const duckWhile = (subscribe) => {
+  duckMusic()
+  let released = false
+  let safetyTimer = null
+  const generation = soundGeneration
+  const release = () => {
+    if (released) return
+    released = true
+    clearTimer(safetyTimer)
+    if (generation !== soundGeneration) return
+    unduckMusic()
+  }
+  safetyTimer = setTimer(release, 8000) // autoplay blocked / never ended: never leave the music ducked
+  subscribe(release)
+}
+
+// Rasmus' and Selma's lines are ducked over the music; the ducking ends when the clip ends, fails or is stopped.
+const DUCKED_VOICES = ['Rasmus', 'Selma']
 export const playVoiceRecording = (characterName, action, language = 'en') => {
   const audio = playVoiceClip(characterName, action, language)
-  if (characterName === 'Rasmus' && audio) {
-    duckMusic()
-    let released = false
-    let safetyTimer = null
-    const generation = soundGeneration
-    const release = () => {
-      if (released) return
-      released = true
-      clearTimer(safetyTimer)
-      if (generation !== soundGeneration) return
-      ;['ended', 'pause', 'error'].forEach((e) => audio.removeEventListener(e, release))
-      unduckMusic()
-    }
-    ;['ended', 'pause', 'error'].forEach((e) => audio.addEventListener(e, release))
-    safetyTimer = setTimer(release, 8000) // autoplay blocked / never ended: never leave the music ducked
+  if (DUCKED_VOICES.includes(characterName) && audio) {
+    duckWhile((release) => {
+      const events = ['ended', 'pause', 'error']
+      const done = () => {
+        events.forEach((e) => audio.removeEventListener(e, done))
+        release()
+      }
+      events.forEach((e) => audio.addEventListener(e, done))
+    })
   }
   return audio
 }
@@ -177,7 +190,7 @@ const playVoiceClip = (characterName, action, language = 'en') => {
         audio.play().catch((error) => {
           console.log(`❌ Failed to play new audio instance: ${cacheKey}`)
           console.log(`   Error: ${error.name} - ${error.message}`)
-          playFallbackSound(action)
+          playFallbackSound(action, characterName, language)
         })
       }, { once: true })
 
@@ -240,7 +253,7 @@ const playVoiceClip = (characterName, action, language = 'en') => {
           if (index > -1) {
             activeVoiceAudios.splice(index, 1)
           }
-          playFallbackSound(action)
+          playFallbackSound(action, characterName, language)
         })
     }
 
@@ -272,15 +285,17 @@ const playVoiceClip = (characterName, action, language = 'en') => {
     if (index > -1) {
       activeVoiceAudios.splice(index, 1)
     }
-    playFallbackSound(action)
+    playFallbackSound(action, characterName, language)
   })
 
   return audio
 }
 
 // Play fallback sound based on action
-function playFallbackSound(action) {
-  if (action === 'wake') {
+function playFallbackSound(action, characterName, language) {
+  if (characterName === 'Selma') {
+    playSelmaFallback(action, language)
+  } else if (action === 'wake') {
     playJumpscareSound()
   } else if (action === 'catch') {
     playHitSound()
@@ -290,6 +305,93 @@ function playFallbackSound(action) {
     // No fallback sound for success - just silent if missing
     console.log('Success voice not found, continuing silently')
   }
+}
+
+// Selma's temporary voice until public/sounds/<lang>/selma-<action>.m4a exist: synthetic speech (a high, quick voice)
+// from the translations, plus a generated growl / jaw sound. Silent where speechSynthesis is missing.
+const SELMA_LINES = { intro: 'selmaLineIntro', fail1: 'selmaLineFail1', fail2: 'selmaLineFail2', lose: 'selmaLineLose', win: 'selmaLineWin' }
+function playSelmaFallback(action, language = 'en') {
+  if (action === 'lose') {
+    playGrowlSound()
+    setTimer(playJawSound, 700)
+  }
+  const key = SELMA_LINES[action]
+  const synth = typeof window !== 'undefined' ? window.speechSynthesis : null
+  if (!key || !synth || typeof SpeechSynthesisUtterance === 'undefined') return
+  const utterance = new SpeechSynthesisUtterance(getTranslation(language, key))
+  utterance.lang = language === 'sv' ? 'sv-SE' : 'en-US'
+  utterance.pitch = action === 'fail2' || action === 'lose' ? 0.6 : 1.8
+  utterance.rate = action === 'fail2' || action === 'lose' ? 0.85 : 1.1
+  utterance.volume = voiceVolume('Selma')
+  duckWhile((release) => {
+    utterance.onend = release
+    utterance.onerror = release
+  })
+  synth.speak(utterance)
+}
+
+// Short cheerful "pling" for a hit in Selma's timing moment.
+export const playPlingSound = () => {
+  const ctx = getAudioContext()
+  const now = ctx.currentTime
+  const gain = ctx.createGain()
+  gain.connect(ctx.destination)
+  gain.gain.setValueAtTime(0.25, now)
+  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35)
+  ;[880, 1320].forEach((freq, i) => {
+    const osc = ctx.createOscillator()
+    osc.type = 'sine'
+    osc.frequency.value = freq
+    osc.connect(gain)
+    osc.start(now + i * 0.08)
+    osc.stop(now + 0.35)
+  })
+}
+
+// Low growl for a miss (and the start of Selma's loss).
+export const playGrowlSound = () => {
+  const ctx = getAudioContext()
+  const now = ctx.currentTime
+  const osc = ctx.createOscillator()
+  const lfo = ctx.createOscillator()
+  const lfoGain = ctx.createGain()
+  const gain = ctx.createGain()
+  osc.type = 'sawtooth'
+  osc.frequency.setValueAtTime(90, now)
+  osc.frequency.linearRampToValueAtTime(55, now + 0.6)
+  lfo.frequency.value = 28
+  lfoGain.gain.value = 25
+  lfo.connect(lfoGain)
+  lfoGain.connect(osc.frequency)
+  osc.connect(gain)
+  gain.connect(ctx.destination)
+  gain.gain.setValueAtTime(0.0001, now)
+  gain.gain.linearRampToValueAtTime(0.35, now + 0.1)
+  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.6)
+  osc.start(now)
+  lfo.start(now)
+  osc.stop(now + 0.6)
+  lfo.stop(now + 0.6)
+}
+
+// Jaw snap when Selma eats the player.
+export const playJawSound = () => {
+  const ctx = getAudioContext()
+  const now = ctx.currentTime
+  const buffer = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.15), ctx.sampleRate)
+  const data = buffer.getChannelData(0)
+  for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length)
+  const noise = ctx.createBufferSource()
+  noise.buffer = buffer
+  const filter = ctx.createBiquadFilter()
+  filter.type = 'lowpass'
+  filter.frequency.value = 1500
+  const gain = ctx.createGain()
+  gain.gain.value = 0.7
+  noise.connect(filter)
+  filter.connect(gain)
+  gain.connect(ctx.destination)
+  noise.start(now)
 }
 
 // Scary hit sound effect
@@ -898,9 +1000,14 @@ export const stopVoiceRecordings = () => {
     }
   })
   activeVoiceAudios = []
+  cancelSyntheticSpeech()
 
   // Stop snoring
   stopSnoring()
+}
+
+const cancelSyntheticSpeech = () => {
+  if (typeof window !== 'undefined') window.speechSynthesis?.cancel()
 }
 
 export const stopAllSounds = () => {
@@ -914,6 +1021,7 @@ export const stopAllSounds = () => {
     }
   })
   activeVoiceAudios = []
+  cancelSyntheticSpeech()
 
   // Stop background music
   if (backgroundMusic) {

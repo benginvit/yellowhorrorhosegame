@@ -16,6 +16,7 @@ function Jumpscare({ characterName, onComplete }) {
 
   return (
     <div
+      data-testid="jumpscare"
       style={{
         position: 'fixed',
         top: 0,

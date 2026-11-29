@@ -102,6 +102,21 @@ public/
 #### **selma-catch.m4a**
 - Exempel: "Jag hittade dig!"
 
+#### Selmas klipp (nagelnivån, nivå 5) ⭐ NYTT!
+Läggs i `public/sounds/sv/` och `public/sounds/en/` med exakt dessa filnamn. Tills filerna finns spelas syntetiskt tal (webbläsarens
+TTS, repliken hämtas från `translations.js`) och genererade ljud i stället. Inga kodändringar behövs när riktiga klipp läggs dit.
+Selmas klipp duckar musiken som Rasmus klipp gör.
+
+| Filnamn | När | Svensk replik | English line |
+|---|---|---|---|
+| `selma-intro.m4a` | Nivån startar | "Fixa mina naglar!" | "Fix my nails!" |
+| `selma-fail1.m4a` | Första missen | "Aj! Akta dig!" | "Ouch! Careful!" |
+| `selma-fail2.m4a` | Andra missen | "Nu blir jag ARG!" | "Now I'm getting ANGRY!" |
+| `selma-lose.m4a` | Tredje missen (förlust), morrande och käftljud | "Nu äter jag upp dig!" | "Now I'm going to eat you up!" |
+| `selma-win.m4a` | Alla fem naglarna klara | "Ooh, så fina!" | "Ooh, so pretty!" |
+
+Texten visas också som bildtext på skärmen, och raderna ligger i `translations.js` (`selmaLine*`).
+
 #### **kerstin-catch.m4a**
 - Exempel: "Kom hit!"
 

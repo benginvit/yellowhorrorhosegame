@@ -478,3 +478,116 @@ body.ikea-shake canvas {
   from { opacity: 0; }
   to { opacity: 1; }
 }
+
+/* Selma level: nail timing moment (SelmaTiming.jsx) and HUD (SelmaStatus.jsx). */
+.selma-overlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1500;
+}
+
+.selma-timing {
+  position: absolute;
+  left: 50%;
+  bottom: 90px;
+  transform: translateX(-50%);
+  width: min(560px, 90vw);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+.selma-timing[data-miss] { animation: selmaShake 0.4s linear; }
+
+.selma-hint,
+.selma-caption {
+  background: rgba(0, 0, 0, 0.8);
+  color: #fff;
+  padding: 8px 16px;
+  border-radius: 8px;
+  font-size: 16px;
+  text-align: center;
+}
+.selma-caption {
+  position: absolute;
+  top: 18%;
+  left: 50%;
+  transform: translateX(-50%);
+  color: #ffeb3b;
+  font-size: 32px;
+  font-weight: bold;
+  white-space: nowrap;
+}
+
+.selma-bar {
+  position: relative;
+  width: 100%;
+  height: 36px;
+  background: rgba(0, 0, 0, 0.85);
+  border: 3px solid #ffa500;
+  border-radius: 18px;
+  overflow: hidden;
+}
+.selma-bar-hit { animation: selmaHitBlink 0.4s ease-out; }
+.selma-field {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: #4caf50;
+  opacity: 0.9;
+}
+.selma-marker {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 6px;
+  margin-left: -3px;
+  background: #fff;
+  box-shadow: 0 0 6px #fff;
+}
+
+.selma-feedback {
+  font-size: 28px;
+  font-weight: bold;
+  text-shadow: 0 2px 4px #000;
+}
+.selma-feedback.hit { color: #4caf50; }
+.selma-feedback.miss { color: #f44336; }
+
+.selma-tap {
+  pointer-events: auto;
+  touch-action: manipulation;
+  min-width: 180px;
+  min-height: 90px;
+  font-size: 32px;
+  margin: 0;
+}
+
+.selma-steps { display: flex; gap: 14px; }
+.selma-step { opacity: 0.45; }
+.selma-step[data-current='true'] { opacity: 1; color: #4caf50; text-decoration: underline; }
+
+.selma-anger-face { font-size: 28px; vertical-align: middle; }
+.selma-anger-1 { color: #ff7043; border-color: #ff7043; }
+.selma-anger-2 { color: #ff1744; border-color: #ff1744; background: rgba(120, 0, 0, 0.85); }
+
+@keyframes selmaShake {
+  0%, 100% { transform: translateX(-50%); }
+  20% { transform: translateX(calc(-50% - 10px)); }
+  40% { transform: translateX(calc(-50% + 10px)); }
+  60% { transform: translateX(calc(-50% - 6px)); }
+  80% { transform: translateX(calc(-50% + 6px)); }
+}
+@keyframes selmaHitBlink {
+  0% { box-shadow: 0 0 0 0 rgba(76, 175, 80, 0.9); background: #2e7d32; }
+  100% { box-shadow: 0 0 0 16px rgba(76, 175, 80, 0); background: rgba(0, 0, 0, 0.85); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .selma-timing[data-miss], .selma-bar-hit { animation: none; }
+}
+
+@media (max-width: 768px) {
+  .selma-caption { font-size: 22px; white-space: normal; width: 90vw; }
+  .selma-timing { bottom: 40px; }
+}
