@@ -154,6 +154,11 @@ jobs:
             baselines: false
             retries: 0
             args: --project=test ikea.spec.js -g "ikea-kiosk|level chain|ending after"
+          # Selma level (level 5, frozen clock): intro -> nails -> won/lost via the test API.
+          - name: selma
+            baselines: false
+            retries: 0
+            args: --project=test selma.spec.js
           # Hiding under Astrid's bed (level 2, frozen clock): frozen clock, includes the 21 s hide-timer tests.
           - name: hiding
             baselines: false

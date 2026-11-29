@@ -7,6 +7,8 @@ import { SELMA_INTRO_MS, SELMA_EAT_MS, SELMA_WON_MS, SELMA_NAILS, SELMA_STEPS } 
 
 test.setTimeout(240_000)
 
+const JUMPSCARE = 'div[style*="z-index: 10000"]' // Jumpscare.jsx overlay
+
 const ADVANCE = (page, seconds) => page.evaluate((s) => window.__YHH_TEST_MODE__.advance(Math.round(s * 10), 0.1), seconds)
 const selma = (page) => page.evaluate(() => window.__YHH_TEST_MODE__.selma)
 const step = (page, hit) => page.evaluate((h) => window.__YHH_TEST_MODE__.stepResult(h), hit)
@@ -50,6 +52,7 @@ test.describe('selma', () => {
     await ADVANCE(page, 0.2)
     await ADVANCE(page, SELMA_EAT_MS / 1000)
     await expect(page.locator('.game-over-screen')).toBeVisible()
+    await expect(page.locator(JUMPSCARE)).toHaveCount(1) // the jumpscare overlay (App.jsx: selmaPhase 'lost' + gameOver)
     await page.locator('.game-over-screen .restart-btn').click()
     expect(await selma(page)).toEqual({ selmaPhase: null, selmaNail: 0, selmaStep: SELMA_STEPS[0], selmaMistakes: 0 })
     expectNoErrors(errors)

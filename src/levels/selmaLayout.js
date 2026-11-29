@@ -62,6 +62,10 @@ export function applySelmaStepResult(state, hit) {
     return { ...state, selmaMistakes, selmaPhase: selmaMistakes >= SELMA_MAX_MISTAKES ? 'lost' : 'nails' }
   }
   const stepIndex = SELMA_STEPS.indexOf(state.selmaStep)
+  if (stepIndex < 0) {
+    console.warn(`applySelmaStepResult: unknown selmaStep ${JSON.stringify(state.selmaStep)}, state unchanged`)
+    return state
+  }
   if (stepIndex < SELMA_STEPS.length - 1) return { ...state, selmaStep: SELMA_STEPS[stepIndex + 1] }
   if (state.selmaNail >= SELMA_NAILS - 1) return { ...state, selmaPhase: 'won' }
   return { ...state, selmaNail: state.selmaNail + 1, selmaStep: SELMA_STEPS[0] }

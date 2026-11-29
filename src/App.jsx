@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useRef } from 'react'
+import { useState, useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import Game from './components/Game'
 import { IKEA_ORDER_SECONDS, CORRECT_DRINK, IKEA_DRINK_ASK_MS, IKEA_WRONG_DRINK_MS, validInteractTarget } from './levels/ikeaLayout'
 import { SELMA_INTRO_MS, SELMA_EAT_MS, SELMA_WON_MS, SELMA_STEPS, applySelmaStepResult } from './levels/selmaLayout'
@@ -389,7 +389,7 @@ function App() {
 
   // Test builds: window.__YHH_TEST_MODE__.selma / .stepResult (no-op in other builds)
   const gameStateRef = useRef(gameState)
-  gameStateRef.current = gameState
+  useLayoutEffect(() => { gameStateRef.current = gameState })
   useEffect(() => registerSelmaProbe(() => gameStateRef.current, selmaStepResult), [selmaStepResult])
 
   const hideJumpscare = useCallback(() => setShowJumpscare(false), [])
