@@ -47,6 +47,8 @@
 //   setTime(t)    freeze only: set clock.elapsedTime without rendering (moves the
 //                 test clock forward by the difference); false and no effect
 //                 while no Canvas is live
+//   selma         Selma level (5): { selmaPhase, selmaNail, selmaStep, selmaMistakes } of the live game state
+//   stepResult(hit)  Selma level: report one timing moment (true = hit), as the timing UI does
 //   emit(type)    fire a sound event ('hit', 'jumpscare', 'astrid'): light dip, particle burst
 //
 // Software GL and the frozen clock (BENG-91): the e2e suite renders on
@@ -123,6 +125,8 @@ let levelRequest = null
 // ?phase=ordering|serve|drink|deliverDrink (IKEA): skip the intro camera shot so e2e views can use fixed poses. Test builds only.
 let ikeaStartPhase = 'intro'
 let makeRand = () => Math.random
+// Selma level (level 5): App registers a state getter and its stepResult; replaced inside the gate (no-op elsewhere).
+let registerSelma = () => () => {}
 // Replaced inside the gate below; stays a no-op component in prod builds.
 let TestModeProbe = () => null
 // Test builds only (see "Software GL and the frozen clock" above): unsubscribe of
@@ -198,6 +202,20 @@ if (import.meta.env.VITE_TEST_MODE === '1') {
     emit: emitSoundEvent, // fire a sound event ('hit', 'jumpscare', 'astrid') without playing the game
   }
   window.__YHH_TEST__ = window.__YHH_TEST_MODE__
+  // selma: { selmaPhase, selmaNail, selmaStep, selmaMistakes } of the live game state (null until App has mounted);
+  // stepResult(hit) is the same transition the timing UI calls (onSelmaStepResult).
+  registerSelma = (getState, stepResult) => {
+    const api = window.__YHH_TEST_MODE__
+    Object.defineProperty(api, 'selma', {
+      configurable: true,
+      get() {
+        const { selmaPhase, selmaNail, selmaStep, selmaMistakes } = getState()
+        return { selmaPhase, selmaNail, selmaStep, selmaMistakes }
+      },
+    })
+    api.stepResult = stepResult
+    return () => { delete api.selma; delete api.stepResult }
+  }
   if (freeze) {
     // Render on the live Canvas (if any) and always move the frozen test clock: on a level
     // change the next Canvas' onCreated can land a moment after the old one retired, and a
@@ -283,10 +301,15 @@ if (import.meta.env.VITE_LEVEL_SELECT === '1') {
 
 export { TestModeProbe }
 
+/** Test builds: exposes Selma's state and stepResult(hit) on the test API. Returns the cleanup. */
+export function registerSelmaProbe(getState, stepResult) {
+  return registerSelma(getState, stepResult)
+}
+
 /**
  * Game state applied on top of INITIAL_STATE when the game starts at a level:
  * currentLevel plus that level's start phase, chosen by level NAME (Kerstin ->
- * classroom intro 'seated', Rasmus -> IKEA 'intro'; Astrid + ?inside=1 -> inside
+ * classroom intro 'seated', Rasmus -> IKEA 'intro', Selma -> 'intro'; Astrid + ?inside=1 -> inside
  * the house). `level` defaults to the URL's ?level=N (test / level-select builds);
  * the start-screen level buttons pass it explicitly. Values outside
  * 1..levels.length (and prod builds, where ?level is never read) give {} so the
@@ -309,6 +332,7 @@ export function getStartOverrides(levels, level = levelRequest?.level) {
       overrides.ikeaDrinkChoice = 'lingon'
     }
   }
+  if (name === 'Selma') overrides.selmaPhase = 'intro'
   if (name === 'Astrid' && levelRequest?.inside && level === levelRequest.level) overrides.isInsideHouse = true
   return overrides
 }

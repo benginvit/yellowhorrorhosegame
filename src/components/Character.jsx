@@ -17,7 +17,8 @@ function Character({
   hideTimer,
   onUpdateHideTimer,
   language = 'en',
-  startPosition = null
+  startPosition = null,
+  stationary = false // sits where it is and only faces the player: no chasing, no catching (Selma's room)
 }) {
   const characterRef = useRef()
   const { camera } = useThree()
@@ -137,6 +138,11 @@ function Character({
 
     if (characterRef.current) {
       const characterPos = characterRef.current.position
+
+      if (stationary) {
+        characterRef.current.lookAt(camera.position.x, characterPos.y, camera.position.z)
+        return
+      }
 
       // Astrid special behavior
       if (isAstridLevel) {

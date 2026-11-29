@@ -35,6 +35,9 @@ import { OUTDOOR_COLLIDERS } from '../levels/colliders/outdoor'
 import { HOUSE_INTERIOR_COLLIDERS } from '../levels/colliders/houseInterior'
 import { CLASSROOM_COLLIDERS } from '../levels/colliders/classroom'
 import { IKEA_COLLIDERS } from '../levels/colliders/ikea'
+import { SELMA_COLLIDERS } from '../levels/colliders/selma'
+import SelmaRoom from './SelmaRoom'
+import { PLAYER_START as SELMA_PLAYER_START, PLAYER_START_YAW as SELMA_PLAYER_START_YAW, SELMA_BOUNDS, SELMA_SEAT_POS } from '../levels/selmaLayout'
 import { CANVAS_DPR, CANVAS_GL, CANVAS_FRAMELOOP, TestModeProbe, onCanvasCreated, setTimer, clearTimer } from '../testMode'
 
 const CLASSROOM_START = [0, 1.6, 2]
@@ -66,6 +69,7 @@ function Game({
   onIkeaNear,
   onIkeaInteract,
   onIkeaChooseDrink,
+  onSelmaStepResult,
   onWakeAstrid,
   onUpdateHideTimer,
   mobileMovement,
@@ -77,6 +81,7 @@ function Game({
   const isAstridLevel = level.name === 'Astrid'
   const isKerstinLevel = level.name === 'Kerstin'
   const isIkeaLevel = level.name === 'Rasmus'
+  const isSelmaLevel = level.name === 'Selma'
   const classroomIntroPhase = gameState.classroomIntroPhase
   const isIntroActive = false
 
@@ -188,6 +193,49 @@ function Game({
           <HorrorEffects />
         </Canvas>
         <DrinkMenu open={ikeaPhase === 'drink' && gameState.ikeaMenuOpen} language={language} onChoose={onIkeaChooseDrink} />
+      </>
+    )
+  }
+
+  // Selma level: starts in her room, no key, no door, no chase. The scene and the hit/miss buttons are placeholders
+  // (stage 2: SelmaRoom, Selma, timing UI); the contract is gameState.selma* and onSelmaStepResult(hit).
+  if (isSelmaLevel) {
+    return (
+      <>
+        <Canvas
+          shadows
+          dpr={CANVAS_DPR}
+          frameloop={CANVAS_FRAMELOOP}
+          gl={CANVAS_GL}
+          onCreated={onCanvasCreated}
+          camera={{ fov: 75, position: SELMA_PLAYER_START }}
+        >
+          <Lighting variant="classroom" />
+          <Suspense fallback={null}>
+            <SelmaRoom />
+            <Character level={level} language={language} stationary startPosition={[SELMA_SEAT_POS[0], 0.9, SELMA_SEAT_POS[2]]} />
+            <Player
+              mobileMovement={mobileMovement}
+              mobileRotation={mobileRotation}
+              startPosition={SELMA_PLAYER_START}
+              startYaw={SELMA_PLAYER_START_YAW}
+              bounds={SELMA_BOUNDS}
+              colliders={SELMA_COLLIDERS}
+            />
+            <ColliderDebug colliders={SELMA_COLLIDERS} />
+            <TestModeProbe />
+          </Suspense>
+          <HorrorEffects />
+        </Canvas>
+        {(import.meta.env.VITE_TEST_MODE === '1' || import.meta.env.VITE_LEVEL_SELECT === '1') && gameState.selmaPhase === 'nails' && (
+          <div style={{ position: 'fixed', bottom: 20, left: '50%', transform: 'translateX(-50%)', zIndex: 5000, display: 'flex', gap: 12 }}>
+            <button data-testid="selma-hit" onClick={() => onSelmaStepResult(true)}>Träff</button>
+            <button data-testid="selma-miss" onClick={() => onSelmaStepResult(false)}>Miss</button>
+            <span data-testid="selma-debug" style={{ color: '#fff' }}>
+              {gameState.selmaPhase} nagel {gameState.selmaNail + 1}/5 {gameState.selmaStep} fel {gameState.selmaMistakes}/3
+            </span>
+          </div>
+        )}
       </>
     )
   }

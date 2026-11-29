@@ -1,7 +1,8 @@
-import { useState, useCallback, useEffect, useRef } from 'react'
+import { useState, useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import Game from './components/Game'
 import { IKEA_ORDER_SECONDS, CORRECT_DRINK, IKEA_DRINK_ASK_MS, IKEA_WRONG_DRINK_MS, validInteractTarget } from './levels/ikeaLayout'
-import { getStartOverrides, setTimer, clearTimer, setTimerInterval, clearTimerInterval } from './testMode'
+import { SELMA_INTRO_MS, SELMA_EAT_MS, SELMA_WON_MS, SELMA_STEPS, applySelmaStepResult } from './levels/selmaLayout'
+import { getStartOverrides, registerSelmaProbe, setTimer, clearTimer, setTimerInterval, clearTimerInterval } from './testMode'
 import UI from './components/UI'
 import { getTranslation } from './translations'
 import Jumpscare from './components/Jumpscare'
@@ -38,7 +39,11 @@ const INITIAL_STATE = {
   ikeaLoseReason: null, // null | 'timeout' | 'wrongDrink'
   ikeaNearTarget: null, // null | 'tray' | 'table' | 'drinkStation': closest interactable within reach, whatever the state
   ikeaDrinkAsked: false, // Rasmus has said "Lingondryck" (set with the voice clip)
-  ikeaMenuOpen: false // the drink menu at the drink station
+  ikeaMenuOpen: false, // the drink menu at the drink station
+  selmaPhase: null, // null | 'intro' | 'nails' | 'won' | 'lost' (level 5, see levels/selmaLayout.js)
+  selmaNail: 0, // 0-4: the nail being fixed
+  selmaStep: SELMA_STEPS[0], // 'file' | 'polish' | 'dry'
+  selmaMistakes: 0 // 0-3: Selma gets redder with every one, the 3rd is 'lost'
 }
 
 function App() {
@@ -222,6 +227,36 @@ function App() {
     return undefined
   }, [gameState.isPlaying, gameState.ikeaPhase, gameState.ikeaLoseReason, sayRasmus])
 
+  // Selma level phases: intro -> nails (stage 2 reports every timing moment through selmaStepResult) -> won | lost.
+  useEffect(() => {
+    if (!gameState.isPlaying) return undefined
+    const phase = gameState.selmaPhase
+
+    if (phase === 'intro') {
+      const t = setTimer(() => {
+        setGameState(prev => (prev.selmaPhase === 'intro' ? { ...prev, selmaPhase: 'nails' } : prev))
+      }, SELMA_INTRO_MS)
+      return () => clearTimer(t)
+    }
+
+    if (phase === 'lost') {
+      // Selma eats the player first; then the usual jumpscare and game over.
+      const t = setTimer(() => {
+        setGameState(prev => (prev.selmaPhase === 'lost' ? { ...prev, health: 0, gameOver: true, isPlaying: false } : prev))
+      }, SELMA_EAT_MS)
+      return () => clearTimer(t)
+    }
+
+    if (phase === 'won') {
+      const t = setTimer(() => {
+        setGameState(prev => (prev.selmaPhase === 'won' ? { ...prev, levelComplete: true } : prev))
+      }, SELMA_WON_MS)
+      return () => clearTimer(t)
+    }
+
+    return undefined
+  }, [gameState.isPlaying, gameState.selmaPhase])
+
   // Second "Köttbullar..." at 50 % progress
   useEffect(() => {
     if (gameState.ikeaPhase === 'ordering' && gameState.ikeaTimeLeft === IKEA_ORDER_SECONDS / 2) {
@@ -231,10 +266,10 @@ function App() {
 
   // Rasmus reached the player (or got the wrong drink): existing jumpscare / game over path
   useEffect(() => {
-    if (gameState.ikeaPhase === 'lost' && gameState.gameOver) {
+    if ((gameState.ikeaPhase === 'lost' || gameState.selmaPhase === 'lost') && gameState.gameOver) {
       setShowJumpscare(true) // Jumpscare plays the sound and emits the 'jumpscare' event
     }
-  }, [gameState.ikeaPhase, gameState.gameOver])
+  }, [gameState.ikeaPhase, gameState.selmaPhase, gameState.gameOver])
 
   // `level` comes from the staging level buttons (UI.jsx); without it the URL's
   // ?level=N applies (test / level-select builds) or the game starts on level 1.
@@ -263,6 +298,7 @@ function App() {
     const nextLevelData = levels[nextLevel - 1]
     const isKerstinNext = nextLevelData?.name === 'Kerstin'
     const isRasmusNext = nextLevelData?.name === 'Rasmus'
+    const isSelmaNext = nextLevelData?.name === 'Selma'
 
     return {
       ...prev,
@@ -286,7 +322,11 @@ function App() {
       ikeaLoseReason: null,
       ikeaNearTarget: null,
       ikeaDrinkAsked: false,
-      ikeaMenuOpen: false
+      ikeaMenuOpen: false,
+      selmaPhase: isSelmaNext ? 'intro' : null,
+      selmaNail: 0,
+      selmaStep: SELMA_STEPS[0],
+      selmaMistakes: 0
     }
   }
 
@@ -339,6 +379,18 @@ function App() {
   const setIkeaLookingBack = useCallback((looking) => {
     setGameState(prev => (prev.ikeaPhase === 'ordering' ? { ...prev, ikeaLookingBack: looking } : prev))
   }, [])
+
+  // The result of one timing moment (hit = the marker was in the green field). See applySelmaStepResult.
+  const selmaStepResult = useCallback((hit) => {
+    setGameState(prev => {
+      return applySelmaStepResult(prev, hit)
+    })
+  }, [])
+
+  // Test builds: window.__YHH_TEST_MODE__.selma / .stepResult (no-op in other builds)
+  const gameStateRef = useRef(gameState)
+  useLayoutEffect(() => { gameStateRef.current = gameState })
+  useEffect(() => registerSelmaProbe(() => gameStateRef.current, selmaStepResult), [selmaStepResult])
 
   const hideJumpscare = useCallback(() => setShowJumpscare(false), [])
 
@@ -472,6 +524,7 @@ function App() {
             onIkeaNear={setIkeaNear}
             onIkeaInteract={ikeaInteract}
             onIkeaChooseDrink={ikeaChooseDrink}
+            onSelmaStepResult={selmaStepResult}
             onWakeAstrid={wakeAstrid}
             onUpdateHideTimer={updateHideTimer}
             mobileMovement={mobileMovement}
