@@ -595,3 +595,29 @@ body.ikea-shake canvas {
 /* Sonia level (6): HUD door markers (SoniaStatus.jsx). Stage 1 placeholder styling. */
 .sonia-door-marks { margin-left: 10px; letter-spacing: 4px; }
 .sonia-door-mark[data-tried='true'] { opacity: 0.6; }
+
+/* Sonia level (6): the "Locked!" flash and the shake after a wrong door, the intro text and the clue hint (SoniaStatus.jsx). */
+.sonia-mission { font-size: 22px; text-align: center; }
+.sonia-hint { font-size: 14px; opacity: 0.8; max-width: 320px; }
+.sonia-locked {
+  position: fixed;
+  top: 35%;
+  left: 50%;
+  transform: translateX(-50%);
+  color: #ff5252;
+  font-size: 56px;
+  font-weight: bold;
+  letter-spacing: 2px;
+  text-shadow: 0 0 12px rgba(0, 0, 0, 0.9), 0 0 24px rgba(255, 0, 0, 0.5);
+  pointer-events: none;
+  z-index: 20;
+  animation: soniaLocked 0.4s ease-out;
+}
+@keyframes soniaLocked {
+  0% { transform: translateX(-50%) scale(1.6); opacity: 0; }
+  100% { transform: translateX(-50%) scale(1); opacity: 1; }
+}
+body.sonia-shake canvas { animation: ikeaShake 0.1s linear infinite; }
+@media (prefers-reduced-motion: reduce) {
+  body.sonia-shake canvas, .sonia-locked { animation: none; }
+}

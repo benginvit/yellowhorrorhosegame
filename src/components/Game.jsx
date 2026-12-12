@@ -40,6 +40,8 @@ import { SONIA_COLLIDERS } from '../levels/colliders/sonia'
 import SoniaHall from './SoniaHall'
 import SoniaChaser from './SoniaChaser'
 import SoniaInteraction from './SoniaInteraction'
+import SoniaClues from './SoniaClues'
+import SoniaSound from './SoniaSound'
 import { PLAYER_START as SONIA_PLAYER_START, PLAYER_START_YAW as SONIA_PLAYER_START_YAW, SONIA_BOUNDS } from '../levels/soniaLayout'
 import SelmaRoom from './SelmaRoom'
 import SelmaTiming from './SelmaTiming'
@@ -277,6 +279,8 @@ function Game({
         <Lighting variant="sonia" />
         <Suspense fallback={null}>
           <SoniaHall triedDoors={gameState.soniaTriedDoors} openDoor={gameState.soniaPhase === 'won' ? gameState.soniaCorrectDoor : null} />
+          <SoniaClues correctDoor={gameState.soniaCorrectDoor} />
+          <SoniaSound motion={soniaMotion} phase={gameState.soniaPhase} language={language} />
           <SoniaChaser live={soniaLive} motion={soniaMotion} speed={level.speed} onCatchPlayer={onTakeDamage} />
           <SoniaInteraction onNear={onSoniaNear} onOpen={onSoniaOpen} />
           <Player
