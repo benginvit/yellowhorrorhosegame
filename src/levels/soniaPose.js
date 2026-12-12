@@ -126,3 +126,65 @@ export function soniaPose({ motion, trick, t = 0, spin = 0 }) {
   }
   return p
 }
+
+// --- Leg kinematics. Sonia.jsx hangs the legs on the hip group that also carries the torso lean, so the hip height
+// must come from the real joint angles: with a fixed crouch offset the feet sank into the floor in the windup and the
+// landing (review of PR #57). Lengths in metres, as the meshes are built; hipY = thigh + shin + footH, the standing height.
+export const SONIA_LEGS = { hipY: 0.82, thigh: 0.4, shin: 0.37, footH: 0.05, heel: -0.04, toe: 0.17, halfW: 0.05 }
+
+const rotX = (a, v) => [v[0], v[1] * Math.cos(a) - v[2] * Math.sin(a), v[1] * Math.sin(a) + v[2] * Math.cos(a)]
+const rotZ = (a, v) => [v[0] * Math.cos(a) - v[1] * Math.sin(a), v[0] * Math.sin(a) + v[1] * Math.cos(a), v[2]]
+
+/**
+ * Joint angles (rad) of both legs for pose values `{ lean, tuck, crouch, legSpread, point }` (eased or targets) and the
+ * run swing: `lean` is the pitch of the hip group (torso lean plus the tuck), per leg `thigh` (pitch about the hip,
+ * + = backward), `shin` (knee bend), `foot` (ankle, + = toes down) and `spread` (roll out to the side).
+ */
+export function soniaLegAngles(P, swing = 0) {
+  const { tuck, crouch, legSpread, point } = P
+  const thigh = -2.3 * tuck - 0.9 * crouch
+  const shin = 2.4 * tuck + 1.5 * crouch
+  const foot = 1.0 * point - 1.0 * crouch // the ankle keeps the sole close to the floor in a crouch (a slight heel lift)
+  const straight = 1 - tuck
+  return {
+    lean: P.lean + 0.9 * tuck,
+    left: { thigh: thigh + swing * straight, shin: shin + Math.max(0, swing) * 0.9 * straight, foot, spread: -legSpread },
+    right: { thigh: thigh - swing * straight, shin: shin + Math.max(0, -swing) * 0.9 * straight, foot, spread: legSpread },
+  }
+}
+
+/**
+ * The lowest point of either foot, as a height relative to the hip (negative), for `soniaLegAngles` angles: the corners
+ * of the foot boxes through the same rotation chain as the meshes (Euler XYZ: the leg's spread about z, then its pitch
+ * about x; the knee, the ankle and the hip lean about x).
+ */
+export function soniaLowestFoot(angles) {
+  const { thigh, shin, footH, heel, toe, halfW } = SONIA_LEGS
+  let min = Infinity
+  for (const leg of [angles.left, angles.right]) {
+    for (const y of [-footH, 0]) for (const z of [heel, toe]) for (const x of [-halfW, halfW]) {
+      const inShin = rotX(leg.foot, [x, y, z])
+      inShin[1] -= shin
+      const inLeg = rotX(leg.shin, inShin)
+      inLeg[1] -= thigh
+      const atHip = rotX(angles.lean, rotX(leg.thigh, rotZ(leg.spread, inLeg)))
+      if (atHip[1] < min) min = atHip[1]
+    }
+  }
+  return min
+}
+
+/**
+ * Height of the hip above the floor for pose values `P`, the run swing and the run bob: on the ground the lowest point of
+ * a foot sits exactly on the floor whatever the angles; in a tuck (in the air) the hip stays at the standing height so the
+ * body turns about its centre. The blend is by `tuck`, which is 0 at takeoff and landing.
+ */
+export function soniaHipHeight(P, swing = 0, bob = 0) {
+  const standing = -soniaLowestFoot(soniaLegAngles(P, swing))
+  return standing * (1 - P.tuck) + SONIA_LEGS.hipY * P.tuck + bob
+}
+
+/** Height of the lowest foot point above the floor for `P` (>= 0 on the ground by construction; the unit tests sample the cycle). */
+export function soniaFootClearance(P, swing = 0, bob = 0) {
+  return soniaHipHeight(P, swing, bob) + soniaLowestFoot(soniaLegAngles(P, swing))
+}

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { soniaPose, soniaRunSwing, SONIA_POSE_RATE, SONIA_POSE_EASED, SONIA_RUN_CYCLE } from '../levels/soniaPose'
+import { soniaPose, soniaRunSwing, soniaLegAngles, soniaHipHeight, SONIA_LEGS, SONIA_POSE_RATE, SONIA_POSE_EASED, SONIA_RUN_CYCLE } from '../levels/soniaPose'
 
 // Sonia (level 6): the gymnast, in the game's blocky style (like Selma.jsx), about 1.6 m. Brown hair in a
 // ponytail that swings with her, green eyes that follow the player, a tank top and tights, bare feet with
@@ -15,11 +15,12 @@ import { soniaPose, soniaRunSwing, SONIA_POSE_RATE, SONIA_POSE_EASED, SONIA_RUN_
 //       body  the hip: crouch / bob offsets and the torso lean; legs, torso and head hang off it
 // Test hook: in test builds the figure group gets userData.soniaPose with the last frame's values.
 
-// Proportions. y is relative to the hip for the body parts.
-const HIP_Y = 0.82
-const THIGH = 0.4
-const SHIN = 0.37
-const FOOT_H = 0.05
+// Proportions. y is relative to the hip for the body parts. The legs' lengths live in soniaPose.js (SONIA_LEGS): the hip
+// height is computed from the joint angles there, so the feet stand on the floor whatever the pose.
+const HIP_Y = SONIA_LEGS.hipY
+const THIGH = SONIA_LEGS.thigh
+const SHIN = SONIA_LEGS.shin
+const FOOT_H = SONIA_LEGS.footH
 const TORSO_H = 0.5
 const TORSO_W = 0.38
 const TORSO_D = 0.2
@@ -30,7 +31,6 @@ const HEAD_Y = TORSO_H + NECK + HEAD / 2
 const UPPER_ARM = 0.27
 const FOREARM = 0.25
 const COM_Y = 0.95 // the centre of the flips (world y above the floor when standing)
-const CROUCH_DROP = 0.28
 const HEAD_MAX_YAW = 1.3
 const HEAD_MAX_PITCH = 0.6
 const PUPIL_MAX = 0.016
@@ -48,7 +48,7 @@ const TIGHTS = '#2f2742'
 const IRIS = '#3f9a3f'
 const SMILE = '#8b1a2b'
 const TOOTH = '#f4efe2'
-const SOLE = '#e3b896'
+const SOLE = '#b57c60' // the sole's edge and the dark gaps between the toes
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v))
 const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a))
@@ -71,6 +71,11 @@ function footGeometry() {
     parts.push(box(0.015, FOOT_H * 0.7, big ? 0.04 : 0.035, toes[i], FOOT_H * 0.35, 0.13 + (big ? 0.0 : 0.005)))
   }
   return mergeGeometries(parts)
+}
+
+/** Under the foot (same frame as footGeometry): the sole plate, a little wider than the foot, and a dark block behind the toes so the gaps read. */
+function soleGeometry() {
+  return mergeGeometries([box(0.094, 0.006, 0.192, 0, 0.003, 0.035), box(0.08, 0.031, 0.037, 0, 0.0175, 0.1305)])
 }
 
 /** A row of six small teeth under the smile (one geometry). */
@@ -113,6 +118,7 @@ function Sonia({ motion }) {
   const topMat = useMemo(() => new THREE.MeshStandardMaterial({ color: TOP, roughness: 0.8 }), [])
   const tightsMat = useMemo(() => new THREE.MeshStandardMaterial({ color: TIGHTS, roughness: 0.9 }), [])
   const foot = useMemo(() => footGeometry(), [])
+  const sole = useMemo(() => soleGeometry(), [])
   const teeth = useMemo(() => teethGeometry(), [])
   useEffect(
     () => () => {
@@ -121,9 +127,10 @@ function Sonia({ motion }) {
       topMat.dispose()
       tightsMat.dispose()
       foot.dispose()
+      sole.dispose()
       teeth.dispose()
     },
-    [skinMat, hairMat, topMat, tightsMat, foot, teeth],
+    [skinMat, hairMat, topMat, tightsMat, foot, sole, teeth],
   )
 
   const w = useRef({
@@ -169,20 +176,20 @@ function Sonia({ motion }) {
 
     // --- The trick: the whole body turns about its centre of mass
     pivot.current.rotation.set(P.pitch, P.twist, 0, 'YXZ')
-    const hip = HIP_Y - CROUCH_DROP * E.crouch + bob
+    // Legs (the run swing, the crouch, the tuck, the landing stance) and the hip height that puts the lowest foot point on
+    // the floor for exactly these angles (soniaPose.js; in a tuck the hip stays at the standing height instead).
+    const legPose = { lean: E.lean, tuck: P.tuck, crouch: E.crouch, legSpread: E.legSpread, point: E.point }
+    const legs = soniaLegAngles(legPose, swing)
+    const hip = soniaHipHeight(legPose, swing, bob)
     const b = body.current
     b.position.set(0, hip - COM_Y, 0)
-    b.rotation.set(E.lean + 0.9 * P.tuck, 0, 0) // the twist's arch is in the eased lean (soniaPose)
-
-    // --- Legs: the run swing, the crouch, the tuck (knees to the chest), the landing stance
-    const tuck = P.tuck
-    const crouch = E.crouch
-    legL.current.rotation.set(-2.3 * tuck - 0.9 * crouch + swing * (1 - tuck), 0, -E.legSpread)
-    legR.current.rotation.set(-2.3 * tuck - 0.9 * crouch - swing * (1 - tuck), 0, E.legSpread)
-    shinL.current.rotation.x = 2.4 * tuck + 1.5 * crouch + Math.max(0, swing) * 0.9 * (1 - tuck)
-    shinR.current.rotation.x = 2.4 * tuck + 1.5 * crouch + Math.max(0, -swing) * 0.9 * (1 - tuck)
-    footL.current.rotation.x = 1.0 * E.point - 0.4 * crouch
-    footR.current.rotation.x = 1.0 * E.point - 0.4 * crouch
+    b.rotation.set(legs.lean, 0, 0) // the torso lean plus the tuck; the twist's arch is in the eased lean (soniaPose)
+    legL.current.rotation.set(legs.left.thigh, 0, legs.left.spread)
+    legR.current.rotation.set(legs.right.thigh, 0, legs.right.spread)
+    shinL.current.rotation.x = legs.left.shin
+    shinR.current.rotation.x = legs.right.shin
+    footL.current.rotation.x = legs.left.foot
+    footR.current.rotation.x = legs.right.foot
 
     // --- Arms: shoulder pitch (+ forward / up), spread, the crossed-arms yaw, the elbow; the run counter-swing
     armRU.current.rotation.set(-E.armPitch + swing * 0.7, -E.armYaw, E.spread)
@@ -249,6 +256,7 @@ function Sonia({ motion }) {
     hud.run = E.run
     hud.legSwing = swing
     hud.point = E.point
+    hud.hip = hip
     hud.ponyPitch = pony_.pitch
     hud.ponySide = pony_.side
     fig.userData.soniaPose = hud
@@ -274,8 +282,7 @@ function Sonia({ motion }) {
                 </mesh>
                 <group ref={ft} position={[0, -SHIN, 0]}>
                   <mesh name={`sonia-foot-${side}`} geometry={foot} position={[0, -FOOT_H, 0.02]} material={skinMat} castShadow />
-                  <mesh position={[0, -FOOT_H + 0.004, 0.055]}>
-                    <boxGeometry args={[0.092, 0.008, 0.19]} />
+                  <mesh geometry={sole} position={[0, -FOOT_H, 0.02]}>
                     <meshStandardMaterial color={SOLE} roughness={0.9} />
                   </mesh>
                 </group>
@@ -326,8 +333,8 @@ function Sonia({ motion }) {
             <mesh name="sonia-face" material={skinMat} castShadow>
               <boxGeometry args={[HEAD, HEAD, HEAD]} />
             </mesh>
-            {/* Brown hair: cap, back, sides, a fringe above the eyes, the ponytail behind */}
-            <mesh position={[0, 0.14, -0.01]} material={hairMat}>
+            {/* Brown hair: cap (its front 5 mm proud of the face, no shared plane), back, sides, a fringe above the eyes, the ponytail behind */}
+            <mesh position={[0, 0.14, -0.005]} material={hairMat}>
               <boxGeometry args={[HEAD + 0.02, 0.1, HEAD + 0.02]} />
             </mesh>
             <mesh name="sonia-fringe" position={[0, 0.115, 0.15]} material={hairMat}>
@@ -379,7 +386,7 @@ function Sonia({ motion }) {
                 </group>
               </group>
             ))}
-            {/* Brows: thin, a little raised at the inner ends */}
+            {/* Brows: thin, lowered at the inner ends (a slight V: she looks intent, part of the unsettling face) */}
             <mesh position={[-0.07, 0.075, HEAD / 2 + 0.004]} rotation={[0, 0, -0.12]}>
               <boxGeometry args={[0.09, 0.016, 0.01]} />
               <meshStandardMaterial color="#3a2210" />

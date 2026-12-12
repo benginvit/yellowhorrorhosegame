@@ -119,3 +119,43 @@ test('every pose value is a finite number for every motion and trick', () => {
     }
   }
 })
+
+test('the feet never go through the floor: the hip height follows the real leg angles over the whole cycle, blends between motions included', () => {
+  const { hipY, thigh, shin, footH } = P.SONIA_LEGS
+  near(hipY, thigh + shin + footH, 1e-9)
+  // Standing straight the hip is at the standing height and the feet are flat on the floor.
+  const rest = P.soniaPose({ motion: 'land', trick: 'volt', t: 1, spin: 0 })
+  near(P.soniaHipHeight({ ...rest, lean: 0, legSpread: 0 }), hipY, 1e-9)
+  near(P.soniaFootClearance({ ...rest, lean: 0, legSpread: 0 }), 0, 1e-9)
+
+  const samples = []
+  for (const motion of ['run', 'windup', 'land']) for (let i = 0; i <= 20; i++) samples.push(P.soniaPose({ motion, trick: 'volt', t: i / 20, spin: 0 }))
+  // The eased values sit between the targets of neighbouring motions: blends of the pairs cover them.
+  const pairs = [['land', 'run'], ['run', 'windup'], ['windup', 'land'], ['flip', 'land']]
+  for (const [a, b] of pairs) {
+    const pa = P.soniaPose({ motion: a, trick: 'volt', t: a === 'flip' ? 1 : 1, spin: 0 })
+    const pb = P.soniaPose({ motion: b, trick: 'volt', t: 0, spin: 0 })
+    for (let k = 0; k <= 10; k++) {
+      const w = k / 10
+      const mix = {}
+      for (const key of [...P.SONIA_POSE_DIRECT, ...P.SONIA_POSE_EASED]) mix[key] = pa[key] * (1 - w) + pb[key] * w
+      samples.push(mix)
+    }
+  }
+  let worstHip = Infinity
+  for (const sample of samples) {
+    for (const swing of [-P.SONIA_RUN_SWING, -0.4, 0, 0.4, P.SONIA_RUN_SWING]) {
+      const clearance = P.soniaFootClearance(sample, swing * sample.run, 0)
+      assert.ok(clearance >= -0.01, `foot ${clearance.toFixed(3)} below the floor (crouch ${sample.crouch.toFixed(2)}, lean ${sample.lean.toFixed(2)}, swing ${swing})`)
+      const hip = P.soniaHipHeight(sample, swing * sample.run, 0)
+      worstHip = Math.min(worstHip, hip)
+      // Pointed toes (right after a landing) stand her on tiptoe, a little above the standing height; a crouch lowers it.
+      assert.ok(hip <= hipY + 0.2 && hip > 0.45, `hip ${hip.toFixed(3)} is out of range`)
+    }
+  }
+  // The crouch really lowers the hip (the windup is the deepest), and the windup's feet are flat enough to stand on.
+  assert.ok(worstHip < hipY - 0.1, `the deepest crouch only lowered the hip to ${worstHip.toFixed(3)}`)
+  const windup = P.soniaPose({ motion: 'windup', trick: null, t: 0.5, spin: 0 })
+  const angles = P.soniaLegAngles(windup, 0)
+  assert.ok(Math.abs(angles.lean + angles.left.thigh + angles.left.shin + angles.left.foot) < 0.6, 'the foot stays roughly flat in the windup')
+})

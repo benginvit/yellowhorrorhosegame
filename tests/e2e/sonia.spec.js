@@ -395,6 +395,7 @@ const doorParts = (page, index) => page.evaluate((i) => {
 const SCREENS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../test-results/sonia-screens')
 async function shot(page, testInfo, name) {
   await hideHud(page)
+  await page.addStyleTag({ content: '.touch-hint { visibility: hidden !important; }' }) // the "Move / Look" hint
   await page.evaluate(() => window.__YHH_TEST_MODE__.advance(1, 0))
   const body = await page.screenshot()
   await testInfo.attach(name, { body, contentType: 'image/png' })
@@ -523,7 +524,9 @@ test.describe('sonia-3d', () => {
     expect(Math.abs(won.hinge), 'the leaf has swung open').toBeGreaterThan(1)
     expect(won.stripGlow, 'the strip brightens with the open door').toBeGreaterThan(before)
     expect(await doorParts(page, 1)).toMatchObject({ cross: true, hinge: 0, glow: false })
-    await setView(page, { x: 5, z: 5.5, yaw: Math.PI, pitch: 0 })
+    // setView turns relative to the current yaw: after the two shots above the camera faces +x (east), so a right turn
+    // of pi/2 faces +z, the south door.
+    await setView(page, { x: 5, z: 5.5, yaw: -Math.PI / 2, pitch: 0 })
     await shot(page, testInfo, 'sonia-door-won')
     expectNoErrors(errors)
   })
@@ -570,6 +573,7 @@ test.describe('sonia-3d', () => {
     const landsLate = []
     let jumps = 0
     let steps = 0
+    let feetChecked = 0
     const MAX_JUMPS = 14
     while (jumps < MAX_JUMPS && Object.keys(seen).length < SONIA_TRICKS.length && steps < 600) {
       await ADVANCE(page, 0.1)
@@ -579,6 +583,15 @@ test.describe('sonia-3d', () => {
       const p = await pose(page)
       expect(p).not.toBeNull()
       expect(p.motion).toBe(m.motion)
+      if (m.motion !== 'flip') {
+        // On the ground the feet stand on the floor (world y 0 outside the flip): never through it, whatever the pose.
+        for (const foot of ['sonia-foot-l', 'sonia-foot-r']) {
+          const b = await worldBox(page, foot)
+          expect(b, `${foot} is in the scene`).not.toBeNull()
+          expect(b.minY, `${foot} is below the floor in ${m.motion} (t ${m.t.toFixed(2)}): ${b.minY.toFixed(3)}`).toBeGreaterThanOrEqual(-0.01)
+          feetChecked++
+        }
+      }
       if (m.motion === 'run' && m.t > 0.3) runSwings.push(p.legSwing)
       if (m.motion === 'windup' && m.t > 0.6) windups.push(p)
       if (m.motion === 'land' && m.t < SONIA_HEAD_TURN_AT - 0.1) landsEarly.push(p)
@@ -620,7 +633,8 @@ test.describe('sonia-3d', () => {
         prev = q
       }
     }
-    console.log(`[sonia-3d] ${jumps} jumps, ${steps} steps, tricks ${JSON.stringify(seen)}`)
+    console.log(`[sonia-3d] ${jumps} jumps, ${steps} steps, ${feetChecked} foot checks, tricks ${JSON.stringify(seen)}`)
+    expect(feetChecked).toBeGreaterThan(20)
     for (const trick of SONIA_TRICKS) expect(seen[trick], `a ${trick} happened within ${MAX_JUMPS} jumps`).toBeTruthy()
     const volt = seen.volt
     const skruv = seen.skruv

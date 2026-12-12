@@ -81,13 +81,36 @@ function Merged({ parts, color, emissive, emissiveIntensity = 0, roughness = 0.8
   )
 }
 
-// --- Floor: boards along x with seams, the court lines on top
-const FLOOR_SLAB = [box(W + t, 0.1, D + t, cx, -0.05, cz)]
-const SEAMS = []
-for (let z = minZ + t / 2 + 0.16; z < INNER_Z; z += 0.16) SEAMS.push(box(W - t, 0.004, 0.012, cx, 0.002, z))
-// Board ends, staggered every other row
-for (let z = minZ + t / 2 + 0.08, row = 0; z < INNER_Z; z += 0.16, row++) {
-  for (let x = minX + t / 2 + (row % 2 ? 1.2 : 0) + 2.4; x < INNER_X; x += 2.4) SEAMS.push(box(0.012, 0.004, 0.16, x, 0.002, z))
+// --- Floor: one slab with the boards drawn into a texture (boards along x, 0.16 m wide, 2.4 m long, staggered ends;
+// a few tones), the court lines on top. A texture instead of ~800 seam boxes: the seams cost no triangles.
+const FLOOR_GEOMETRY = box(W + t, 0.1, D + t, cx, -0.05, cz)
+const FLOOR_PX = 100 // texture pixels per metre
+const BOARD_TONES = ['#b3884f', '#ab8047', '#ba8f58']
+function floorTexture() {
+  const w = Math.round((W + t) * FLOOR_PX)
+  const h = Math.round((D + t) * FLOOR_PX)
+  const canvas = document.createElement('canvas')
+  canvas.width = w
+  canvas.height = h
+  const g = canvas.getContext('2d')
+  g.fillStyle = FLOOR
+  g.fillRect(0, 0, w, h)
+  const boardH = 0.16 * FLOOR_PX
+  const boardW = 2.4 * FLOOR_PX
+  for (let y = 0, row = 0; y < h; y += boardH, row++) {
+    const offset = (row % 2) * (boardW / 2)
+    for (let x = -offset, i = 0; x < w; x += boardW, i++) {
+      g.fillStyle = BOARD_TONES[(row * 7 + i * 3) % BOARD_TONES.length]
+      g.fillRect(x, y, boardW, boardH)
+      g.fillStyle = SEAM
+      g.fillRect(x, y, 1.5, boardH) // the board end
+    }
+    g.fillStyle = SEAM
+    g.fillRect(0, y, w, 1.5) // the long seam
+  }
+  const texture = new THREE.CanvasTexture(canvas)
+  texture.colorSpace = THREE.SRGBColorSpace
+  return texture
 }
 const LINE_Y = 0.006
 const line = (w, d, x, z, y = LINE_Y) => box(w, 0.004, d, x, y, z)
@@ -210,6 +233,9 @@ const CLOCK_Z = -INNER_Z + 0.03
 const CLOCK_Y = 3.3
 
 // --- Doors: static parts (frames, thresholds, exit signs) merged for all four; the leaves are live meshes below
+const THRESHOLD_H = 0.02
+const THRESHOLD_D = 0.12
+const THRESHOLD_FRONT = t / 2 + THRESHOLD_D // z where the threshold ends and the floor begins, in a door's frame
 const DOOR_FRAMES = []
 const DOOR_THRESHOLDS = []
 const SIGN_BOXES = []
@@ -221,7 +247,7 @@ for (const d of SONIA_DOORS) {
     doorBox(d, 0.08, d.height + 0.08, 0.1, -hw - 0.04, d.height / 2 + 0.04, t / 2 + 0.05),
     doorBox(d, 0.08, d.height + 0.08, 0.1, hw + 0.04, d.height / 2 + 0.04, t / 2 + 0.05),
   )
-  DOOR_THRESHOLDS.push(doorBox(d, d.width + 0.1, 0.02, 0.12, 0, 0.01, t / 2 + 0.06))
+  DOOR_THRESHOLDS.push(doorBox(d, d.width + 0.1, THRESHOLD_H, THRESHOLD_D, 0, THRESHOLD_H / 2, t / 2 + THRESHOLD_D / 2))
   SIGN_BOXES.push(doorBox(d, 0.42, 0.16, 0.06, 0, d.height + 0.25, t / 2 + 0.03))
   SIGN_FACES.push(doorBox(d, 0.38, 0.12, 0.012, 0, d.height + 0.25, t / 2 + 0.065))
 }
@@ -331,14 +357,22 @@ function HallLight({ light }) {
  */
 function SoniaHall({ triedDoors = [], openDoor = null, clueDoor = null, clueStrength = 1, clues = SONIA_CLUES }) {
   const crossGeometry = useMemo(() => mergeGeometries(CROSS_PARTS), [])
-  useEffect(() => () => crossGeometry.dispose(), [crossGeometry])
+  const floorMap = useMemo(() => floorTexture(), [])
+  useEffect(
+    () => () => {
+      crossGeometry.dispose()
+      floorMap.dispose()
+    },
+    [crossGeometry, floorMap],
+  )
   const strength = Math.max(0, Math.min(1, clueStrength))
   const { lightStrip, chalk, handle } = clues
 
   return (
     <group name="sonia-hall">
-      <Merged parts={FLOOR_SLAB} color={FLOOR} roughness={0.6} />
-      <Merged parts={SEAMS} color={SEAM} roughness={0.7} receiveShadow={false} />
+      <mesh name="sonia-floor" geometry={FLOOR_GEOMETRY} receiveShadow>
+        <meshStandardMaterial map={floorMap} roughness={0.6} />
+      </mesh>
       <Merged parts={LINES_WHITE} color={LINE_WHITE} roughness={0.5} receiveShadow={false} />
       <Merged parts={LINES_RED} color={LINE_RED} roughness={0.5} receiveShadow={false} />
 
@@ -405,11 +439,12 @@ function SoniaHall({ triedDoors = [], openDoor = null, clueDoor = null, clueStre
             {clue && (
               <group name={`sonia-clue-${door.index}`} userData={{ door: door.index }}>
                 <group name={`sonia-lightstrip-${door.index}`}>
-                  <mesh position={[0, lightStrip.gap / 2, LEAF_FRONT + 0.004]}>
+                  {/* The bright line stands on the threshold (THRESHOLD_H high), so the whole `gap` shows; the spill starts past it. */}
+                  <mesh position={[0, THRESHOLD_H + lightStrip.gap / 2, LEAF_FRONT + 0.004]}>
                     <boxGeometry args={[lightWidth, lightStrip.gap, 0.01]} />
-                    <meshBasicMaterial color={lightStrip.color} transparent opacity={Math.min(1, 0.35 + 0.65 * strength)} toneMapped={false} />
+                    <meshBasicMaterial color={lightStrip.color} transparent opacity={strength} toneMapped={false} />
                   </mesh>
-                  <mesh position={[0, 0.012, LEAF_FRONT + lightStrip.spill / 2]} rotation={[-Math.PI / 2, 0, 0]}>
+                  <mesh position={[0, 0.012, THRESHOLD_FRONT + lightStrip.spill / 2]} rotation={[-Math.PI / 2, 0, 0]}>
                     <planeGeometry args={[lightWidth, lightStrip.spill]} />
                     <meshBasicMaterial color={lightStrip.color} transparent opacity={Math.min(0.8, lightStrip.spillOpacity * strength * boost)} depthWrite={false} toneMapped={false} />
                   </mesh>
