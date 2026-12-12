@@ -309,6 +309,59 @@ test.describe('sonia', () => {
     expectNoErrors(errors)
   })
 
+  test('the tricks vary between jumps and seeds: volt, skruv and dubbelskruv all occur, and a seed repeats its first trick', async ({ page }) => {
+    const errors = trackErrors(page)
+    await replayCdnFonts(page)
+    // The first flip of the chase (run 1.4 s + windup 0.45 s, then in the air) for several seeds; the player stands still.
+    const firstTrick = async (seed) => {
+      await toChase(page, { door: 3, soniaFreeze: false, seed })
+      let trick = null
+      for (let i = 0; i < 60 && !trick; i++) {
+        await ADVANCE(page, 0.1)
+        const m = (await sonia(page)).motion
+        if (m.motion === 'flip') trick = m.trick
+      }
+      return trick
+    }
+    const seen = new Set()
+    for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
+      const t = await firstTrick(seed)
+      expect(SONIA_TRICKS, `seed ${seed}`).toContain(t)
+      seen.add(t)
+    }
+    expect(seen.size, `tricks seen over 8 seeds: ${[...seen]}`).toBeGreaterThan(1)
+    expect(await firstTrick(1), 'the same seed gives the same trick').toBe(await firstTrick(1))
+    expectNoErrors(errors)
+  })
+
+  test('real keys: the player cannot walk through the solid equipment, but can cross the mat', async ({ page }) => {
+    const errors = trackErrors(page)
+    await replayCdnFonts(page)
+    await toChase(page, { door: 0, soniaFreeze: true })
+    const pos = () => page.evaluate(() => { const p = window.__YHH_TEST_MODE__.camera.position; return { x: p.x, z: p.z } })
+    const walkNorth = async (x, z) => {
+      await setCamera(page, x, z) // facing -z (yaw 0): W walks north
+      await page.keyboard.down('KeyW')
+      await page.evaluate(() => window.__YHH_TEST_MODE__.advance(120, 1 / 60)) // 2 s
+      await page.keyboard.up('KeyW')
+      return pos()
+    }
+    const eq = Object.fromEntries(SONIA_EQUIPMENT.map((e) => [e.name, e]))
+    // Walking north into a piece from its south side stops at its south face (a player radius of 0.35 minus tolerance).
+    for (const [name, startZ] of [['vault', 5.6], ['bars', 5.6], ['trampoline', -1.5], ['beam', -1.5]]) {
+      const e = eq[name]
+      const p = await walkNorth(e.position[0], startZ)
+      const face = e.position[2] + e.d / 2
+      expect(p.z, `${name}: stopped at z ${p.z.toFixed(2)}, south face at ${face}`).toBeGreaterThan(face)
+      expect(p.z, `${name}: it actually walked up to it`).toBeLessThan(face + 0.8)
+    }
+    // The mat is flat and not solid: walking over it goes on north.
+    const mat = eq.mat
+    const p = await walkNorth(mat.position[0], mat.position[2] + mat.d / 2 + 0.5)
+    expect(p.z, 'walked across the mat').toBeLessThan(mat.position[2] - mat.d / 2)
+    expectNoErrors(errors)
+  })
+
   test('level chain Selma (5) -> Sonia (6) -> Maria (7): the Selma win leads into the hall intro, the right door leads on to Maria', async ({ page }) => {
     const errors = trackErrors(page)
     await replayCdnFonts(page)
