@@ -23,7 +23,7 @@ export const VIEWS = [
   // The gymnastics hall (level 6, intro phase: Sonia stands at SONIA_START) from the player's start pose.
   { name: 'sonia-hall', level: 6, x: 0, z: 5.5, yaw: 0 },
   // Sonia in the middle of her first flip of the chase: the intro walked past (`advance`), then the run, the windup and half
-  // the flip in 1/60 frames (`settle`, seconds), so she hangs in the air in front of the player (seed 1: a skruv).
+  // the flip in 1/60 frames (`settle`, seconds), so she hangs in the air in front of the player (seed 1: a volt).
   { name: 'sonia-flip', level: 6, advance: SONIA_INTRO_MS / 1000, settle: (RUN_MS + WINDUP_MS + FLIP_MS / 2) / 1000, x: 0, z: 5.5, yaw: 0 },
 ]
 

@@ -163,7 +163,17 @@ jobs:
           - name: sonia
             baselines: false
             retries: 0
-            args: --project=test sonia.spec.js
+            args: --project=test sonia.spec.js --grep-invert "sonia-3d|cannot leave the hall|first trick varies|real keys"
+          # Sonia frame-stepping tests (1/60 s frames: hall bounds, tricks per seed, equipment collision with real keys): split off, each takes 2-3 min.
+          - name: sonia-frames
+            baselines: false
+            retries: 0
+            args: --project=test sonia.spec.js --grep "cannot leave the hall|first trick varies|real keys"
+          # Sonia 3D (hall colliders, doors, eyes, tricks): split off so no Sonia shard nears the 10 min limit.
+          - name: sonia-3d
+            baselines: false
+            retries: 0
+            args: --project=test sonia.spec.js --grep sonia-3d
           # Hiding under Astrid's bed (level 2, frozen clock): frozen clock, includes the 21 s hide-timer tests.
           - name: hiding
             baselines: false

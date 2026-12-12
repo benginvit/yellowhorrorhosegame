@@ -39,6 +39,13 @@ async function advanceUntil(page, inField) {
   throw new Error(`marker never ${inField ? 'entered' : 'left'} the field`)
 }
 
+/**
+ * Waits until the timing UI has started the next moment: the test API reports the new step as soon as the press is handled,
+ * but SelmaTiming resets the marker (and its one-press-per-moment latch) in an effect after the React commit. A tap or an
+ * advance() before that runs against the old moment and is ignored, so wait for the marker to be back at 0.
+ */
+const nextMoment = (page) => expect.poll(async () => (await bar(page)).marker, { timeout: 30_000 }).toBe(0)
+
 test.describe('selma', () => {
   test('?level=5 starts in Selma\'s room: intro -> nails; 15 hits -> won -> level 6 Sonia', async ({ page }) => {
     const errors = trackErrors(page)
@@ -158,12 +165,14 @@ test.describe('selma', () => {
     await advanceUntil(page, false)
     await tap.tap()
     expect(await selma(page)).toMatchObject({ selmaStep: SELMA_STEPS[0], selmaMistakes: 1 })
+    await nextMoment(page)
 
     for (let i = 0; i < 3; i++) { // a whole nail by tapping
       await ADVANCE(page, 0.1)
       await advanceUntil(page, true)
       await tap.tap()
       await expect.poll(async () => (await selma(page)).selmaStep).toBe(SELMA_STEPS[(i + 1) % SELMA_STEPS.length])
+      await nextMoment(page)
     }
     expect(await selma(page)).toMatchObject({ selmaNail: 1, selmaStep: SELMA_STEPS[0], selmaMistakes: 1 })
     expectNoErrors(errors)
@@ -246,7 +255,8 @@ test.describe('selma', () => {
       }
     })
     await toNails(page)
-    await page.waitForTimeout(300)
+    // play() resolves once the clip has started: wait for that instead of a fixed delay (slow on a loaded CI runner).
+    await expect.poll(() => page.evaluate(() => window.__selmaAudio.played), { timeout: 30_000, message: 'the intro clip actually plays (a green test must not mean silence)' }).toBeGreaterThan(0)
     const log = await page.evaluate(() => window.__selmaAudio)
     expect(log.calls, 'the intro clip is started').toBeGreaterThan(0)
     expect(log.played, 'the intro clip actually plays (a green test must not mean silence)').toBeGreaterThan(0)

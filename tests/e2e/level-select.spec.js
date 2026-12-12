@@ -115,6 +115,18 @@ test.describe('level select (staging build)', () => {
     expectNoErrors(errors)
   })
 
+  test('the level 6 button starts Sonia\'s hall in the intro', async ({ page }) => {
+    const errors = trackErrors(page)
+    await page.goto('/')
+    await toStartScreen(page)
+    await expect(page.locator('.level-select-btn')).toHaveCount(8)
+    await page.locator('.level-select-btn', { hasText: '6. Sonia' }).click()
+    await page.locator(GAME_CANVAS).waitFor({ state: 'attached' })
+    await expect(page.locator(HUD).first()).toContainText('Level 6: Sonia')
+    await expect(page.getByTestId('sonia-mission')).toContainText('Hitta rätt dörr!')
+    expectNoErrors(errors)
+  })
+
   test('a level button wins over ?level=N in the URL', async ({ page }) => {
     await page.goto('/?level=4')
     await toStartScreen(page)
