@@ -36,16 +36,17 @@ const prompt = (page) => page.getByTestId('hide-prompt')
 const underBed = (page) => page.getByTestId('hide-vignette')
 
 /**
- * Walks the camera to a spot and lets the game see it: BedInteraction reports from a frame, React commits in real time,
- * so alternate advance() and a short real wait until the prompt is (not) there.
+ * Walks the camera to a spot and lets the game see it: BedInteraction reports from a frame and React commits in real time,
+ * so every poll attempt sets the camera, advances a frame and checks the prompt (same pattern as settleHeight).
  */
 async function stand(page, [x, z], visible) {
-  for (let i = 0; i < 10 && (await prompt(page).isVisible()) !== visible; i++) {
-    await setCamera(page, x, z)
-    await ADVANCE(page, 0.1)
-    await page.waitForTimeout(100)
-  }
-  await expect(prompt(page)).toBeVisible({ visible })
+  await expect
+    .poll(async () => {
+      await setCamera(page, x, z)
+      await ADVANCE(page, 0.1)
+      return prompt(page).isVisible()
+    }, { timeout: 30_000 })
+    .toBe(visible)
 }
 
 /**

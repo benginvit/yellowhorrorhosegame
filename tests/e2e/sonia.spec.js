@@ -309,7 +309,7 @@ test.describe('sonia', () => {
     expectNoErrors(errors)
   })
 
-  test('the tricks vary between jumps and seeds: volt, skruv and dubbelskruv all occur, and a seed repeats its first trick', async ({ page }) => {
+  test('the first trick varies by seed: volt, skruv and dubbelskruv all occur over seeds 1-8, and a seed repeats its first trick', async ({ page }) => {
     const errors = trackErrors(page)
     await replayCdnFonts(page)
     // The first flip of the chase (run 1.4 s + windup 0.45 s, then in the air) for several seeds; the player stands still.
@@ -324,13 +324,15 @@ test.describe('sonia', () => {
       return trick
     }
     const seen = new Set()
+    let first = null
     for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
       const t = await firstTrick(seed)
       expect(SONIA_TRICKS, `seed ${seed}`).toContain(t)
+      if (seed === 1) first = t
       seen.add(t)
     }
-    expect(seen.size, `tricks seen over 8 seeds: ${[...seen]}`).toBeGreaterThan(1)
-    expect(await firstTrick(1), 'the same seed gives the same trick').toBe(await firstTrick(1))
+    expect([...seen].sort(), 'tricks seen over 8 seeds').toEqual([...SONIA_TRICKS].sort())
+    expect(await firstTrick(1), 'the same seed gives the same trick').toBe(first)
     expectNoErrors(errors)
   })
 
@@ -348,10 +350,10 @@ test.describe('sonia', () => {
     }
     const eq = Object.fromEntries(SONIA_EQUIPMENT.map((e) => [e.name, e]))
     // Walking north into a piece from its south side stops at its south face (a player radius of 0.35 minus tolerance).
-    for (const [name, startZ] of [['vault', 5.6], ['bars', 5.6], ['trampoline', -1.5], ['beam', -1.5]]) {
+    for (const name of ['vault', 'bars', 'trampoline', 'beam']) {
       const e = eq[name]
-      const p = await walkNorth(e.position[0], startZ)
       const face = e.position[2] + e.d / 2
+      const p = await walkNorth(e.position[0], face + 1)
       expect(p.z, `${name}: stopped at z ${p.z.toFixed(2)}, south face at ${face}`).toBeGreaterThan(face)
       expect(p.z, `${name}: it actually walked up to it`).toBeLessThan(face + 0.8)
     }

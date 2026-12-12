@@ -163,7 +163,12 @@ jobs:
           - name: sonia
             baselines: false
             retries: 0
-            args: --project=test sonia.spec.js
+            args: --project=test sonia.spec.js --grep-invert sonia-3d
+          # Sonia 3D (hall colliders, doors, eyes, tricks): split off so neither Sonia shard nears the 10 min limit.
+          - name: sonia-3d
+            baselines: false
+            retries: 0
+            args: --project=test sonia.spec.js --grep sonia-3d
           # Hiding under Astrid's bed (level 2, frozen clock): frozen clock, includes the 21 s hide-timer tests.
           - name: hiding
             baselines: false
