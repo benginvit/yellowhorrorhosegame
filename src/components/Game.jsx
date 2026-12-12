@@ -36,6 +36,11 @@ import { HOUSE_INTERIOR_COLLIDERS } from '../levels/colliders/houseInterior'
 import { CLASSROOM_COLLIDERS } from '../levels/colliders/classroom'
 import { IKEA_COLLIDERS } from '../levels/colliders/ikea'
 import { SELMA_COLLIDERS } from '../levels/colliders/selma'
+import { SONIA_COLLIDERS } from '../levels/colliders/sonia'
+import SoniaHall from './SoniaHall'
+import SoniaChaser from './SoniaChaser'
+import SoniaInteraction from './SoniaInteraction'
+import { PLAYER_START as SONIA_PLAYER_START, PLAYER_START_YAW as SONIA_PLAYER_START_YAW, SONIA_BOUNDS } from '../levels/soniaLayout'
 import SelmaRoom from './SelmaRoom'
 import SelmaTiming from './SelmaTiming'
 import Selma from './Selma'
@@ -72,6 +77,9 @@ function Game({
   onIkeaInteract,
   onIkeaChooseDrink,
   onSelmaStepResult,
+  onSoniaNear,
+  onSoniaOpen,
+  soniaMotion,
   onWakeAstrid,
   onUpdateHideTimer,
   mobileMovement,
@@ -84,6 +92,7 @@ function Game({
   const isKerstinLevel = level.name === 'Kerstin'
   const isIkeaLevel = level.name === 'Rasmus'
   const isSelmaLevel = level.name === 'Selma'
+  const isSoniaLevel = level.name === 'Sonia'
   const classroomIntroPhase = gameState.classroomIntroPhase
   const isIntroActive = false
 
@@ -115,6 +124,12 @@ function Game({
       selmaStep: gameState.selmaStep,
       selmaMistakes: gameState.selmaMistakes,
     })
+  }
+
+  // Sonia's state for the chase (SoniaChaser.jsx reads it every frame), mirrored during this render for the same reason as ikeaLive.
+  const soniaLive = useRef({ soniaPhase: null, wrongDoors: 0 })
+  if (isSoniaLevel) {
+    Object.assign(soniaLive.current, { soniaPhase: gameState.soniaPhase, wrongDoors: gameState.soniaTriedDoors.length })
   }
 
   // Spawn candy 10s after level start (3s after shots fire at 7s)
@@ -244,6 +259,40 @@ function Game({
         </Canvas>
         <SelmaTiming gameState={gameState} language={language} onStepResult={onSelmaStepResult} />
       </>
+    )
+  }
+
+  // Sonia level: the gymnastics hall with four doors, Sonia's chase and the door interaction. SoniaHall and the figure in
+  // SoniaChaser are stage 1 placeholders (BENG-185); stage 2 replaces them and reads the chase through `soniaMotion`.
+  if (isSoniaLevel) {
+    return (
+      <Canvas
+        shadows
+        dpr={CANVAS_DPR}
+        frameloop={CANVAS_FRAMELOOP}
+        gl={CANVAS_GL}
+        onCreated={onCanvasCreated}
+        camera={{ fov: 75, position: SONIA_PLAYER_START }}
+      >
+        <Lighting variant="sonia" />
+        <Suspense fallback={null}>
+          <SoniaHall triedDoors={gameState.soniaTriedDoors} openDoor={gameState.soniaPhase === 'won' ? gameState.soniaCorrectDoor : null} />
+          <SoniaChaser live={soniaLive} motion={soniaMotion} speed={level.speed} onCatchPlayer={onTakeDamage} />
+          <SoniaInteraction onNear={onSoniaNear} onOpen={onSoniaOpen} />
+          <Player
+            mobileMovement={mobileMovement}
+            mobileRotation={mobileRotation}
+            startPosition={SONIA_PLAYER_START}
+            startYaw={SONIA_PLAYER_START_YAW}
+            bounds={SONIA_BOUNDS}
+            keyYaw={false}
+            colliders={SONIA_COLLIDERS}
+          />
+          <ColliderDebug colliders={SONIA_COLLIDERS} />
+          <TestModeProbe />
+        </Suspense>
+        <HorrorEffects />
+      </Canvas>
     )
   }
 

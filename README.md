@@ -4,7 +4,7 @@ Ett webbaserat 3D horror-överlevnadsspel byggt med React och Three.js, inspirer
 
 ## 🎮 Spelbeskrivning
 
-Navigera genom 7 successivt svårare nivåer i ett gult tegelhus med orange tak. Hitta nyckeln i varje nivå och nå dörren innan karaktären hinner fånga dig!
+Navigera genom 8 successivt svårare nivåer i ett gult tegelhus med orange tak. Hitta nyckeln i varje nivå och nå dörren innan karaktären hinner fånga dig!
 
 ## 📊 Nivåer
 
@@ -13,15 +13,16 @@ Navigera genom 7 successivt svårare nivåer i ett gult tegelhus med orange tak.
 3. **Level 3: Kerstin** - Klassrummet, 13 år (Hastighet: 2.3)
 4. **Level 4: Rasmus** - IKEA, beställ 16 köttbullar innan han hinner fram (40 s)
 5. **Level 5: Selma** - 11 år (Hastighet: 2.0)
-6. **Level 6: Maria** - 46 år (Hastighet: 2.6)
-7. **Level 7: Pappa** - 48 år (Hastighet: 3.0)
+6. **Level 6: Sonia** - Gymnastikhallen, hitta rätt dörr av fyra medan Sonia voltar efter dig (Hastighet: 2.4)
+7. **Level 7: Maria** - 46 år (Hastighet: 2.6)
+8. **Level 8: Pappa** - 48 år (Hastighet: 3.0)
 
 ## 🎯 Spelets Mål
 
 - Hitta den gyllene nyckeln i varje nivå
 - Undvik karaktären som jagar dig
 - Nå dörren när du har nyckeln för att gå vidare till nästa nivå
-- Klara alla 6 nivåer för att vinna!
+- Klara alla 8 nivåer för att vinna!
 
 ## 🕹️ Kontroller
 
@@ -107,6 +108,7 @@ npm run test:e2e                  # bygger test- och prod-variant, startar vite 
 | `prod-check.spec.js` | prod | `?seed=1&freeze=1&level=3` mot prod: `window.__YHH_TEST_MODE__` är `undefined`, parametrarna är verkningslösa, ingen nivåväljare |
 | `level-select.spec.js` | staging | `?level=N`/`&inside=1` och nivåknapparna hoppar till rätt nivå (startfas efter nivånamn), ogiltiga värden ignoreras, inget test-API, riktig klocka, fungerar i mobilviewport |
 | `lighting.spec.js` | test | Ljuskontroller (se nedan): ljusstyrka per kamerapose, läsbarhet kring nyckel/dörr, max 2 skuggkastare, inget flimmer när scenen är frusen |
+| `sonia.spec.js` | test | Sonia-nivån (level 6) i fryst läge: `?level=6` ger intro → chase, fel dörr markeras och gör Sonia snabbare, rätt dörr ger won → level 7 Maria, jaktcykeln spring → sats → volt → landning via `__YHH_TEST_MODE__.sonia.motion`, skada vid kontakt → game over, mobilknappen "Öppna", spelaren stannar i hallen, nivåkedjan Selma → Sonia → Maria; `?door=N` tvingar rätt dörr, `?soniaFreeze=1` fryser Sonia |
 | `collision.spec.js` | test | Spelarkollision (se "Kollision" nedan) i fryst läge: väggar, stängda dörrar och möbler blockerar, dörröppningen i Astrids hus går att passera, glidning längs vägg, runt ytterhörn och ut ur innerhörn, `?colliders=1` ritar lådorna |
 
 - **Baslinjer** för screenshots (`tests/e2e/__baselines__/`) och frametid (`tests/e2e/perf-baseline.json`) genereras i den miljö som kör testerna och checkas **inte** in (SwiftShader ger olika pixlar/tider per maskin). Första körningen skriver baslinjerna och passerar (lokalt, med varning); kör `npm run test:e2e` igen för att faktiskt jämföra. **Med `CI` satt är det fail-closed:** saknad screenshot-baslinje (`updateSnapshots: 'none'`) och saknad frametidsbaslinje får testerna att *fela* i stället för att tyst skriva en ny – en färsk CI-miljö kan alltså inte passera utan jämförelse (frametidsbaslinje kan ändå skrivas med `E2E_SET_BASELINE=1`). Ny baslinje efter medvetna visuella ändringar: `npm run test:e2e:update` (screenshots) resp. `E2E_SET_BASELINE=1 npm run test:e2e` (frametid). När en baslinje skrivs lokalt skrivs en varning i konsolen och en annotation (`baseline-written`) läggs i rapporten.
@@ -116,7 +118,7 @@ npm run test:e2e                  # bygger test- och prod-variant, startar vite 
 - **Frametidsbudget:** p95 < 16,7 ms rapporteras alltid. Utan baslinje kan testet inte fela lokalt (men felar med `CI` satt); med baslinje felar det vid regression (p95 > max(1,5x, +40 ms) av baslinjen, calls/triangles > 1,1x). Den absoluta 16,7 ms-gränsen kräver riktig GPU och slås på med `E2E_ENFORCE_BUDGET=1` – på SwiftShader ligger p95 runt 70–130 ms.
 - **Typsnitt:** drei `<Text>` hämtar glyfdata från cdn.jsdelivr.net vid körning. Svaren är incheckade i `tests/e2e/fixtures/jsdelivr-fonts.har.zip` och spelas upp så att testerna är offline-säkra. Spela in på nytt: `E2E_RECORD_FONTS=1 npx playwright test -c tests/e2e/playwright.config.js --project=test -g "classroom \(level 3\)"`.
 - **Klassrumsintrot** har timers (skott efter 7 s) som inte kan frysas utifrån; visual-testerna avbryts om en capture tar > 6 s.
-- Testläget har utöver `?seed`/`?freeze` stöd för `?level=1-N` (och `&inside=1` för Astrids hus), `?colliders=1` (ritar kollisionslådorna som magenta wireframes, `ColliderDebug.jsx`) samt `window.__YHH_TEST_MODE__.camera/scene`; allt ligger bakom `VITE_TEST_MODE=1` och finns inte i prod-bygget. `?level`/`&inside` finns även i stagingbygget (`VITE_LEVEL_SELECT=1`, se ovan), men inget annat av testläget.
+- Testläget har utöver `?seed`/`?freeze` stöd för `?level=1-N` (och `&inside=1` för Astrids hus), `?colliders=1` (ritar kollisionslådorna som magenta wireframes, `ColliderDebug.jsx`), `?door=N` och `?soniaFreeze=1` (Sonia-nivån: tvinga rätt dörr, frys Sonia; även `__YHH_TEST_MODE__.sonia`, `.tryDoor(i)`, `.freezeSonia(on)`) samt `window.__YHH_TEST_MODE__.camera/scene`; allt ligger bakom `VITE_TEST_MODE=1` och finns inte i prod-bygget. `?level`/`&inside` finns även i stagingbygget (`VITE_LEVEL_SELECT=1`, se ovan), men inget annat av testläget.
 - Rapport: `playwright-report/` (öppna med `npx playwright show-report playwright-report`).
 - **CI (`.github/workflows/pr-check.yml`, ADR `docs/adr/0001-ci-e2e-baselines.md`):** e2e körs på PR:er mot `main` och `staging`, uppdelat i shards. Baslinjer tas från PR:ens basbranch. Tre PR-etiketter styr körningen (en ny körning startar när etiketten läggs till eller tas bort):
   - **`visual-change-approved`** – avsiktlig visuell ändring (och release-PR:er `staging` → `main` med visuell ändring). Screenshot-baslinjerna spelas in från PR:ens merge-commit, så screenshot-diffen är inte en grind; övriga e2e-kontroller körs som vanligt, och perf-baslinjen tas fortfarande alltid från basen. Granska diffen först. **Etiketten sätts av en människa eller reviewern, aldrig av PR:ens författare (gäller även agenter), och måste bedömas på nytt efter nya commits** (en push med etiketten satt ger `::warning::`).

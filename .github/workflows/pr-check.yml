@@ -159,6 +159,11 @@ jobs:
             baselines: false
             retries: 0
             args: --project=test selma.spec.js
+          # Sonia level (level 6, frozen clock): intro -> chase, doors, the chase cycle and contact via the test API.
+          - name: sonia
+            baselines: false
+            retries: 0
+            args: --project=test sonia.spec.js
           # Hiding under Astrid's bed (level 2, frozen clock): frozen clock, includes the 21 s hide-timer tests.
           - name: hiding
             baselines: false

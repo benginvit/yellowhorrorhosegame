@@ -5,6 +5,7 @@ import { IKEA_ORDER_SECONDS } from '../levels/ikeaLayout'
 import IkeaObjective from './IkeaObjective'
 import IkeaHud from './IkeaHud'
 import SelmaStatus from './SelmaStatus'
+import SoniaStatus from './SoniaStatus'
 
 function UI({ gameState, levels, language, onSelectLanguage, onStart, onRestart, onContinue }) {
   const currentLevel = levels[gameState.currentLevel - 1]
@@ -137,6 +138,8 @@ function UI({ gameState, levels, language, onSelectLanguage, onStart, onRestart,
               </>
             ) : currentLevel.name === 'Selma' ? (
               <SelmaStatus gameState={gameState} language={language} />
+            ) : currentLevel.name === 'Sonia' ? (
+              <SoniaStatus gameState={gameState} language={language} />
             ) : (
               <>
                 <div className={`hud-item ${gameState.hasKey ? 'has-key' : ''}`}>
@@ -165,6 +168,7 @@ function UI({ gameState, levels, language, onSelectLanguage, onStart, onRestart,
               {currentLevel.name === 'Molltas' && t('levelCompleteMolltas')}
               {currentLevel.name === 'Astrid' && t('levelCompleteAstrid')}
               {currentLevel.name === 'Selma' && t('levelCompleteSelma')}
+              {currentLevel.name === 'Sonia' && t('levelCompleteSonia')}
               {currentLevel.name === 'Kerstin' && t('levelCompleteKerstin')}
               {currentLevel.name === 'Rasmus' && t('levelCompleteRasmus')}
               {currentLevel.name === 'Maria' && t('levelCompleteMaria')}
@@ -174,6 +178,7 @@ function UI({ gameState, levels, language, onSelectLanguage, onStart, onRestart,
               {currentLevel.name === 'Molltas' && t('levelCompleteDescMolltas')}
               {currentLevel.name === 'Astrid' && t('levelCompleteDescAstrid')}
               {currentLevel.name === 'Selma' && t('levelCompleteDescSelma')}
+              {currentLevel.name === 'Sonia' && t('levelCompleteDescSonia')}
               {currentLevel.name === 'Kerstin' && t('levelCompleteDescKerstin')}
               {currentLevel.name === 'Rasmus' && t('levelCompleteDescRasmus')}
               {currentLevel.name === 'Maria' && t('levelCompleteDescMaria')}

@@ -40,7 +40,7 @@ async function advanceUntil(page, inField) {
 }
 
 test.describe('selma', () => {
-  test('?level=5 starts in Selma\'s room: intro -> nails; 15 hits -> won -> level 6 Maria', async ({ page }) => {
+  test('?level=5 starts in Selma\'s room: intro -> nails; 15 hits -> won -> level 6 Sonia', async ({ page }) => {
     const errors = trackErrors(page)
     await replayCdnFonts(page)
     await toNails(page)
@@ -50,7 +50,7 @@ test.describe('selma', () => {
     await ADVANCE(page, 0.2)
     await ADVANCE(page, SELMA_WON_MS / 1000)
     await page.locator('.victory-screen .restart-btn').click()
-    await expect(page.locator('.hud-item').first()).toContainText('6: Maria')
+    await expect(page.locator('.hud-item').first()).toContainText('6: Sonia')
     expect((await selma(page)).selmaPhase).toBeNull()
     expectNoErrors(errors)
   })
@@ -75,7 +75,7 @@ test.describe('selma', () => {
     expectNoErrors(errors)
   })
 
-  test('real key presses in the green field: 15 hits (E and Space) -> won -> victory -> level 6 Maria', async ({ page }) => {
+  test('real key presses in the green field: 15 hits (E and Space) -> won -> victory -> level 6 Sonia', async ({ page }) => {
     const errors = trackErrors(page)
     await replayCdnFonts(page)
     await toNails(page)
@@ -96,7 +96,7 @@ test.describe('selma', () => {
     await ADVANCE(page, SELMA_WON_MS / 1000)
     await expect(page.locator('.victory-screen')).toBeVisible()
     await page.locator('.victory-screen .restart-btn').click()
-    await expect(page.locator('.hud-item').first()).toContainText('6: Maria')
+    await expect(page.locator('.hud-item').first()).toContainText('6: Sonia')
     expectNoErrors(errors)
   })
 

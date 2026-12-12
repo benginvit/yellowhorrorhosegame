@@ -107,10 +107,19 @@ export const translations = {
     selmaLineLose: 'Nu äter jag upp dig!',
     selmaLineWin: 'Ooh, så fina!',
 
+    // Sonia level (6): placeholder texts (stage 1), stage 2 owns the final wording
+    soniaMission: 'Hitta rätt dörr!',
+    soniaTriedDoors: 'Provade dörrar',
+    soniaOpenHint: 'Tryck E för att öppna dörren',
+    soniaOpenButton: 'Öppna',
+    soniaDoorTried: 'Låst – redan provad',
+    soniaRightDoor: 'Rätt dörr!',
+
     // Level complete
     levelCompleteMolltas: '🐱 DU UNDKOM KATTEN! 🐱',
     levelCompleteAstrid: '🎉 DU GÖMDE DIG! 🎉',
     levelCompleteSelma: '💅 SÅ FINA NAGLAR! 💅',
+    levelCompleteSonia: '🚪 RÄTT DÖRR! 🚪',
     levelCompleteKerstin: '💪 BRA JOBBAT! 💪',
     levelCompleteMaria: '🏆 HÄLFTEN KLAR! 🏆',
     levelCompletePappa: '👑 MÄSTARE! 👑',
@@ -119,6 +128,7 @@ export const translations = {
     levelCompleteDescMolltas: 'Du sprang förbi Molltas och hittade nyckeln!',
     levelCompleteDescAstrid: 'Du lyckades gömma dig från Astrid!',
     levelCompleteDescSelma: 'Selma är supernöjd med sina naglar!',
+    levelCompleteDescSonia: 'Du hittade rätt dörr innan Sonia hann fånga dig!',
     levelCompleteDescKerstin: 'Du var snabbare än Kerstin!',
     levelCompleteDescMaria: 'Maria kunde inte stoppa dig!',
     levelCompleteDescPappa: 'Du klarade den svåraste nivån!',
@@ -137,7 +147,7 @@ export const translations = {
 
     // Victory
     victoryTitle: 'SEGER!',
-    victoryDesc1: 'Du undkom från alla 7 karaktärerna!',
+    victoryDesc1: 'Du undkom från alla 8 karaktärerna!',
     victoryDesc2: 'Grattis, du överlevde Yellow Horror Hose!',
     playAgainButton: 'SPELA IGEN'
   },
@@ -249,10 +259,19 @@ export const translations = {
     selmaLineLose: "Now I'm going to eat you up!",
     selmaLineWin: 'Ooh, so pretty!',
 
+    // Sonia level (6): placeholder texts (stage 1), stage 2 owns the final wording
+    soniaMission: 'Find the right door!',
+    soniaTriedDoors: 'Doors tried',
+    soniaOpenHint: 'Press E to open the door',
+    soniaOpenButton: 'Open',
+    soniaDoorTried: 'Locked – already tried',
+    soniaRightDoor: 'The right door!',
+
     // Level complete
     levelCompleteMolltas: '🐱 YOU ESCAPED THE CAT! 🐱',
     levelCompleteAstrid: '🎉 YOU HID SUCCESSFULLY! 🎉',
     levelCompleteSelma: '💅 SUCH PRETTY NAILS! 💅',
+    levelCompleteSonia: '🚪 THE RIGHT DOOR! 🚪',
     levelCompleteKerstin: '💪 WELL DONE! 💪',
     levelCompleteMaria: '🏆 HALFWAY THERE! 🏆',
     levelCompletePappa: '👑 MASTER! 👑',
@@ -261,6 +280,7 @@ export const translations = {
     levelCompleteDescMolltas: 'You ran past Molltas and found the key!',
     levelCompleteDescAstrid: 'You successfully hid from Astrid!',
     levelCompleteDescSelma: 'Selma loves her new nails!',
+    levelCompleteDescSonia: 'You found the right door before Sonia could catch you!',
     levelCompleteDescKerstin: 'You were faster than Kerstin!',
     levelCompleteDescMaria: 'Maria couldn\'t stop you!',
     levelCompleteDescPappa: 'You beat the hardest level!',
@@ -279,7 +299,7 @@ export const translations = {
 
     // Victory
     victoryTitle: 'VICTORY!',
-    victoryDesc1: 'You escaped from all 7 characters!',
+    victoryDesc1: 'You escaped from all 8 characters!',
     victoryDesc2: 'Congratulations, you survived the Yellow Horror Hose!',
     playAgainButton: 'PLAY AGAIN'
   }

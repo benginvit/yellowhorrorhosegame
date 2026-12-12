@@ -2,7 +2,8 @@ import { useState, useCallback, useEffect, useLayoutEffect, useRef } from 'react
 import Game from './components/Game'
 import { IKEA_ORDER_SECONDS, CORRECT_DRINK, IKEA_DRINK_ASK_MS, IKEA_WRONG_DRINK_MS, validInteractTarget } from './levels/ikeaLayout'
 import { SELMA_INTRO_MS, SELMA_EAT_MS, SELMA_WON_MS, SELMA_STEPS, applySelmaStepResult } from './levels/selmaLayout'
-import { getStartOverrides, registerSelmaProbe, setTimer, clearTimer, setTimerInterval, clearTimerInterval } from './testMode'
+import { SONIA_INTRO_MS, SONIA_WON_MS, applySoniaDoor } from './levels/soniaLayout'
+import { getStartOverrides, registerSelmaProbe, registerSoniaProbe, newSoniaDoor, setTimer, clearTimer, setTimerInterval, clearTimerInterval } from './testMode'
 import UI from './components/UI'
 import { getTranslation } from './translations'
 import Jumpscare from './components/Jumpscare'
@@ -43,7 +44,12 @@ const INITIAL_STATE = {
   selmaPhase: null, // null | 'intro' | 'nails' | 'won' | 'lost' (level 5, see levels/selmaLayout.js)
   selmaNail: 0, // 0-4: the nail being fixed
   selmaStep: SELMA_STEPS[0], // 'file' | 'polish' | 'dry'
-  selmaMistakes: 0 // 0-3: Selma gets redder with every one, the 3rd is 'lost'
+  selmaMistakes: 0, // 0-3: Selma gets redder with every one, the 3rd is 'lost'
+  soniaPhase: null, // null | 'intro' | 'chase' | 'won' (level 6, see levels/soniaLayout.js); game over goes through health
+  soniaCorrectDoor: 0, // 0-3: drawn at every level start and restart (newSoniaDoor)
+  soniaTriedDoors: [], // indices of the wrong doors tried, in order; each one makes Sonia faster (soniaSpeedFactor)
+  soniaNearDoor: null, // null | 0-3: the door within DOOR_REACH of the player (SoniaInteraction), whatever the phase
+  soniaWrongDoor: null // null | { index, repeat, n }: the latest wrong attempt (n counts up, so every attempt is a new object); UI / sound hook on it
 }
 
 function App() {
@@ -55,6 +61,8 @@ function App() {
   const ikeaInteractTarget = validInteractTarget(gameState.ikeaNearTarget, gameState)
   // The bed prompt / button: bedNear is only ever set by BedInteraction, which exists only inside Astrid's house.
   const bedInteract = gameState.bedNear
+  // The door prompt / "Open" button of the Sonia level: a door in reach during the chase.
+  const soniaDoorInteract = gameState.soniaPhase === 'chase' && gameState.soniaNearDoor !== null
   const viewState = { ...gameState, ikeaInteractTarget }
   // Read by timers, so a language change does not restart the IKEA phase effect (and replay its clip).
   const languageRef = useRef(language)
@@ -93,6 +101,7 @@ function App() {
     { name: 'Kerstin', description: '13 years old', speed: 2.3 },
     { name: 'Rasmus', description: 'Hungry, with a knife', speed: 0 },
     { name: 'Selma', description: '11 years old', speed: 2.0 },
+    { name: 'Sonia', description: 'Gymnast, flips after you', speed: 2.4 },
     { name: 'Maria', description: '46 years old', speed: 2.6 },
     { name: 'Pappa', description: '48 years old', speed: 3.0 }
   ]
@@ -257,6 +266,28 @@ function App() {
     return undefined
   }, [gameState.isPlaying, gameState.selmaPhase])
 
+  // Sonia level phases: intro -> chase (doors through soniaTryDoor) -> won; game over comes through takeDamage (health 0).
+  useEffect(() => {
+    if (!gameState.isPlaying) return undefined
+    const phase = gameState.soniaPhase
+
+    if (phase === 'intro') {
+      const t = setTimer(() => {
+        setGameState(prev => (prev.soniaPhase === 'intro' ? { ...prev, soniaPhase: 'chase' } : prev))
+      }, SONIA_INTRO_MS)
+      return () => clearTimer(t)
+    }
+
+    if (phase === 'won') {
+      const t = setTimer(() => {
+        setGameState(prev => (prev.soniaPhase === 'won' ? { ...prev, levelComplete: true } : prev))
+      }, SONIA_WON_MS)
+      return () => clearTimer(t)
+    }
+
+    return undefined
+  }, [gameState.isPlaying, gameState.soniaPhase])
+
   // Second "Köttbullar..." at 50 % progress
   useEffect(() => {
     if (gameState.ikeaPhase === 'ordering' && gameState.ikeaTimeLeft === IKEA_ORDER_SECONDS / 2) {
@@ -299,6 +330,7 @@ function App() {
     const isKerstinNext = nextLevelData?.name === 'Kerstin'
     const isRasmusNext = nextLevelData?.name === 'Rasmus'
     const isSelmaNext = nextLevelData?.name === 'Selma'
+    const isSoniaNext = nextLevelData?.name === 'Sonia'
 
     return {
       ...prev,
@@ -326,7 +358,12 @@ function App() {
       selmaPhase: isSelmaNext ? 'intro' : null,
       selmaNail: 0,
       selmaStep: SELMA_STEPS[0],
-      selmaMistakes: 0
+      selmaMistakes: 0,
+      soniaPhase: isSoniaNext ? 'intro' : null,
+      soniaCorrectDoor: isSoniaNext ? newSoniaDoor() : 0,
+      soniaTriedDoors: [],
+      soniaNearDoor: null,
+      soniaWrongDoor: null
     }
   }
 
@@ -387,10 +424,44 @@ function App() {
     })
   }, [])
 
-  // Test builds: window.__YHH_TEST_MODE__.selma / .stepResult (no-op in other builds)
+  // The latest committed game state, for handlers that read it outside a render (soniaTryDoor, the test probes).
   const gameStateRef = useRef(gameState)
   useLayoutEffect(() => { gameStateRef.current = gameState })
+
+  // Sonia level: the door within reach changed (reported by SoniaInteraction every frame it changes).
+  const setSoniaNear = useCallback((near) => {
+    setGameState(prev => (prev.soniaNearDoor === near ? prev : { ...prev, soniaNearDoor: near }))
+  }, [])
+
+  // Sonia level: try door `index` (applySoniaDoor). The right door gives 'won'; a wrong one is added to soniaTriedDoors,
+  // makes Sonia faster and is reported through soniaWrongDoor (state) and the sound event 'soniaWrongDoor' (stage 2 hooks).
+  const soniaTryDoor = useCallback((index) => {
+    // The outcome for the event comes from the latest committed state (the updater below runs later, in React's render).
+    const { result } = applySoniaDoor(gameStateRef.current, index)
+    if (result === null) return
+    setGameState(prev => {
+      const { state, result: r } = applySoniaDoor(prev, index)
+      if (r === 'wrong' || r === 'repeat') {
+        return { ...state, soniaWrongDoor: { index, repeat: r === 'repeat', n: (prev.soniaWrongDoor?.n ?? 0) + 1 } }
+      }
+      return state
+    })
+    if (result === 'wrong' || result === 'repeat') emitSoundEvent('soniaWrongDoor')
+  }, [])
+
+  // E / the on-screen "Open" button: try the door in reach (nothing happens without one).
+  const soniaOpenNearDoor = useCallback(() => {
+    const near = gameStateRef.current.soniaNearDoor
+    if (near !== null && near !== undefined) soniaTryDoor(near)
+  }, [soniaTryDoor])
+
+  // Sonia's last frame { position, yaw, motion, trick, t, spin, speedFactor, jumps, hit, active }, written by SoniaChaser every
+  // frame (the contract for the stage 2 model and the test API, see SoniaChaser.jsx); null before her first frame.
+  const soniaMotionRef = useRef(null)
+
+  // Test builds: window.__YHH_TEST_MODE__.selma / .stepResult / .sonia / .tryDoor (no-op in other builds)
   useEffect(() => registerSelmaProbe(() => gameStateRef.current, selmaStepResult), [selmaStepResult])
+  useEffect(() => registerSoniaProbe(() => gameStateRef.current, soniaTryDoor, () => soniaMotionRef.current), [soniaTryDoor])
 
   const hideJumpscare = useCallback(() => setShowJumpscare(false), [])
 
@@ -525,6 +596,9 @@ function App() {
             onIkeaInteract={ikeaInteract}
             onIkeaChooseDrink={ikeaChooseDrink}
             onSelmaStepResult={selmaStepResult}
+            onSoniaNear={setSoniaNear}
+            onSoniaOpen={soniaOpenNearDoor}
+            soniaMotion={soniaMotionRef}
             onWakeAstrid={wakeAstrid}
             onUpdateHideTimer={updateHideTimer}
             mobileMovement={mobileMovement}
@@ -533,10 +607,10 @@ function App() {
           <MobileControls
             onMove={setMobileMovement}
             onRotate={setMobileRotation}
-            interactTarget={bedInteract ? 'bed' : ikeaInteractTarget}
-            testId={bedInteract ? 'hide-use' : 'ikea-use'}
-            onInteract={bedInteract ? toggleHide : ikeaInteract}
-            interactLabel={getTranslation(language || 'en', bedInteract ? (gameState.isHiding ? 'hideExitButton' : 'hideEnterButton') : 'ikeaUse')}
+            interactTarget={bedInteract ? 'bed' : soniaDoorInteract ? 'door' : ikeaInteractTarget}
+            testId={bedInteract ? 'hide-use' : soniaDoorInteract ? 'sonia-open' : 'ikea-use'}
+            onInteract={bedInteract ? toggleHide : soniaDoorInteract ? soniaOpenNearDoor : ikeaInteract}
+            interactLabel={getTranslation(language || 'en', bedInteract ? (gameState.isHiding ? 'hideExitButton' : 'hideEnterButton') : soniaDoorInteract ? 'soniaOpenButton' : 'ikeaUse')}
           />
         </>
       )}

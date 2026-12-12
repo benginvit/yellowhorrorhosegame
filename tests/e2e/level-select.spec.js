@@ -61,8 +61,24 @@ test.describe('level select (staging build)', () => {
     expectNoErrors(errors)
   })
 
+  test('?level=6 starts the gymnastics hall in Sonia\'s intro, then the chase with the door HUD (real clock)', async ({ page }) => {
+    const errors = trackErrors(page)
+    await page.goto('/?level=6&door=2&soniaFreeze=1') // door / soniaFreeze are test-only and must stay inert here
+    expect(await page.evaluate(() => typeof window.__YHH_TEST_MODE__)).toBe('undefined')
+    await toStartScreen(page)
+    await pressStart(page)
+    await expect(page.locator(HUD).first()).toContainText('Level 6: Sonia')
+    await expect(page.getByTestId('sonia-mission')).toContainText('Hitta rätt dörr!') // soniaPhase 'intro'
+    // 'chase' after SONIA_INTRO_MS (3 s) of real time; generous, the software renderer can starve timers when the suite is loaded.
+    await expect(page.getByTestId('sonia-doors')).toHaveAttribute('data-tried', '', { timeout: 30_000 })
+    await expect(page.getByTestId('sonia-mission')).toHaveCount(0)
+    // Not frozen (soniaFreeze is inert here): Sonia reaches the standing player on the real clock and hits (health < 100).
+    await expect(page.getByTestId('sonia-health')).not.toContainText('100%', { timeout: 30_000 })
+    expectNoErrors(errors)
+  })
+
   // parseInt semantics as in the test build: '2.5' -> 2 is accepted, these are not.
-  for (const bad of ['0', '8', '99', 'abc', '-1']) {
+  for (const bad of ['0', '9', '99', 'abc', '-1']) {
     test(`?level=${bad} is ignored and starts on level 1`, async ({ page }) => {
       await page.goto(`/?level=${bad}`)
       await toStartScreen(page)
@@ -83,7 +99,7 @@ test.describe('level select (staging build)', () => {
     await expect(picker).toContainText('hoppa till nivå')
     const buttons = picker.locator('.level-select-btn')
     await expect(buttons).toHaveText([
-      '1. Molltas', '2. Astrid', '3. Kerstin', '4. Rasmus', '5. Selma', '6. Maria', '7. Pappa',
+      '1. Molltas', '2. Astrid', '3. Kerstin', '4. Rasmus', '5. Selma', '6. Sonia', '7. Maria', '8. Pappa',
     ])
   })
 
@@ -112,8 +128,8 @@ test.describe('level select (staging build)', () => {
     await page.goto('/')
     await toStartScreen(page)
     const buttons = page.locator('.level-select-btn')
-    await expect(buttons).toHaveCount(7)
-    for (let i = 0; i < 7; i++) {
+    await expect(buttons).toHaveCount(8)
+    for (let i = 0; i < 8; i++) {
       await expect(buttons.nth(i)).toBeInViewport()
       const box = await buttons.nth(i).boundingBox()
       expect(box.height, `button ${i + 1} touch target`).toBeGreaterThanOrEqual(40)
