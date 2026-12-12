@@ -270,3 +270,18 @@ test('the start poses and Sonia\'s start are clear of the colliders and inside t
     for (const box of SONIA_COLLIDERS) assert.ok(!circleOverlapsBox(x, z, PLAYER_RADIUS, box), `(${x}, ${z}) overlaps ${box.name ?? 'a wall'}`)
   }
 })
+
+test('clue constants: the handle sits on every door, the light strip fits the door, every voice action has a line', () => {
+  const { handle, lightStrip, chalk } = L.SONIA_CLUES
+  for (const door of L.SONIA_DOORS) {
+    assert.ok(Math.abs(handle.offset * door.width) + handle.length / 2 < door.width / 2, `handle within door ${door.index}`)
+    assert.ok(handle.height > 0 && handle.height < door.height)
+    assert.ok(lightStrip.width > 0 && lightStrip.width <= 1)
+    const pose = L.doorFacePose(door)
+    // The face is in front of the wall plane, on the hall side.
+    assert.ok((pose.position[0] - door.position[0]) * door.facing[0] + (pose.position[2] - door.position[2]) * door.facing[2] > 0)
+    assert.ok(Math.abs(Math.sin(pose.yaw) - door.facing[0]) < 1e-9 && Math.abs(Math.cos(pose.yaw) - door.facing[2]) < 1e-9)
+  }
+  assert.ok(chalk.marks >= 0 && chalk.opacity > 0 && chalk.opacity <= 1)
+  assert.deepEqual(Object.keys(L.SONIA_LINE_KEYS).sort(), ['caught', 'failed', 'intro', 'laugh', 'success'])
+})

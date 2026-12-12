@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { SONIA_HALL, SONIA_WALL, SONIA_HALL_HEIGHT, SONIA_DOORS, SONIA_EQUIPMENT } from '../levels/soniaLayout'
+import { SONIA_HALL, SONIA_WALL, SONIA_HALL_HEIGHT, SONIA_DOORS, SONIA_EQUIPMENT, SONIA_CLUES } from '../levels/soniaLayout'
 import { useFlicker, useLightFlicker } from '../utils/flicker'
 
 // The gymnastics hall (level 6, Sonia) in the game's blocky style, at night-fall: a sprung wooden floor with
@@ -13,10 +13,11 @@ import { useFlicker, useLightFlicker } from '../utils/flicker'
 //
 // Doors: the leaf mesh is named "sonia-door-<i>" with userData { index, tried, open } (the e2e tests read it) and
 // hangs on the hinge group "sonia-door-<i>-hinge", which swings it into the hall when it is the opened one
-// (openDoor). A tried door shows a red cross ("sonia-door-<i>-cross"). The clues of the correct door live here
-// too and are switched by props (the UI / sound stage only steers them): a warm strip of light under the door
-// ("sonia-door-<i>-strip", with the point light "sonia-door-<i>-strip-light") and white chalk marks on the
-// handle and next to it ("sonia-door-<i>-chalk"), visible on `clueDoor`, scaled by `clueStrength` (0..1).
+// (openDoor). A tried door shows a red cross ("sonia-door-<i>-cross"). Every door has the handle "sonia-handle-<i>".
+// The clues of the correct door are drawn here, once (SoniaClues.jsx decides the door and the strength, SONIA_CLUES
+// the sizes and colours): on `clueDoor` the group "sonia-clue-<i>" holds "sonia-lightstrip-<i>" (the bright line
+// under the door, its spill on the floor and a small point light) and the leaf carries "sonia-chalk-<i>" (white
+// magnesium dust on the handle and smudges around it); `clueStrength` (0..1) scales the glow and the opacity.
 // Scene lighting: Lighting variant "sonia" (one shadow caster, the dusk directional); the fluorescent point
 // lights and the strip light are shadowless. Static geometry is merged per material (one draw call each).
 const { minX, maxX, minZ, maxZ } = SONIA_HALL
@@ -49,9 +50,7 @@ const GLASS_GLOW = '#5a4472'
 const TUBE = '#dfe9ff'
 const TUBE_EMISSIVE = 1.6
 const EXIT_GREEN = '#2fbf6a'
-const STRIP = '#ffd27a'
 const CROSS = '#d1202a'
-const CHALK = '#f4f4f0'
 
 function box(w, h, d, x, y, z) {
   const g = new THREE.BoxGeometry(w, h, d)
@@ -233,13 +232,16 @@ const CROSS_PARTS = [0.785, -0.785].map((a) => {
   g.translate(0, 0, 0.045)
   return g
 })
-const CHALK_PARTS = [
-  box(0.06, 0.025, 0.004, 0.4, -0.09, 0.115), // on the handle
-  box(0.04, 0.02, 0.004, 0.47, -0.105, 0.115),
-  box(0.09, 0.07, 0.004, 0.3, -0.02, 0.035), // a smeared hand print on the leaf beside it
-  box(0.05, 0.1, 0.004, 0.37, 0.05, 0.035),
-  box(0.03, 0.06, 0.004, 0.24, 0.03, 0.035),
+// Chalk smudges around the handle: [dx, dy, rotation, length factor] in metres relative to the handle (x along the door).
+const SMUDGES = [
+  [-0.06, 0.05, 0.5, 1],
+  [0.05, -0.04, -0.7, 0.8],
+  [0.02, 0.09, 1.2, 0.6],
+  [-0.09, -0.06, -0.2, 0.7],
+  [0.1, 0.04, 0.9, 0.5],
+  [-0.02, -0.1, 2.0, 0.6],
 ]
+const LEAF_FRONT = t / 2 + 0.04 + 0.03 // z of the closed leaf's front face in a door's frame
 
 // --- Equipment, from SONIA_EQUIPMENT (the positions match the colliders; every solid piece fills its footprint)
 const EQ = Object.fromEntries(SONIA_EQUIPMENT.map((e) => [e.name, e]))
@@ -324,19 +326,14 @@ function HallLight({ light }) {
  * @param {number[]} props.triedDoors  indices of the doors tried (the red cross)
  * @param {number|null} props.openDoor  the door that has been opened (won): swung open, the corridor light in the opening
  * @param {number|null} props.clueDoor  the door with the clues (the strip of light under it, the chalk on the handle)
- * @param {number} props.clueStrength  0..1 scale of the clues (the strip's glow, the chalk's opacity)
+ * @param {number} props.clueStrength  0..1 scale of the clues (the strip's glow and spill, the chalk's opacity)
+ * @param {object} props.clues  SONIA_CLUES (soniaLayout.js): sizes, colours and strengths of the strip, the chalk and the handle
  */
-function SoniaHall({ triedDoors = [], openDoor = null, clueDoor = null, clueStrength = 1 }) {
+function SoniaHall({ triedDoors = [], openDoor = null, clueDoor = null, clueStrength = 1, clues = SONIA_CLUES }) {
   const crossGeometry = useMemo(() => mergeGeometries(CROSS_PARTS), [])
-  const chalkGeometry = useMemo(() => mergeGeometries(CHALK_PARTS), [])
-  useEffect(
-    () => () => {
-      crossGeometry.dispose()
-      chalkGeometry.dispose()
-    },
-    [crossGeometry, chalkGeometry],
-  )
+  useEffect(() => () => crossGeometry.dispose(), [crossGeometry])
   const strength = Math.max(0, Math.min(1, clueStrength))
+  const { lightStrip, chalk, handle } = clues
 
   return (
     <group name="sonia-hall">
@@ -393,6 +390,10 @@ function SoniaHall({ triedDoors = [], openDoor = null, clueDoor = null, clueStre
         const open = openDoor === door.index
         const clue = clueDoor === door.index
         const hw = door.width / 2
+        const hx = handle.offset * door.width // along the door from its centre, to the right as seen from the hall
+        const hy = handle.height - door.height / 2 // in the leaf's space (the leaf is centred at door.height / 2)
+        const lightWidth = door.width * lightStrip.width
+        const boost = open ? 2 : 1 // the opened door lets the corridor light through
         return (
           <group key={door.index} name={`sonia-door-${door.index}-group`} position={[door.position[0], 0, door.position[2]]} rotation={[0, doorYaw(door), 0]}>
             {/* The lit corridor in the opening, seen when the leaf is open */}
@@ -400,13 +401,23 @@ function SoniaHall({ triedDoors = [], openDoor = null, clueDoor = null, clueStre
               <boxGeometry args={[door.width - 0.04, door.height - 0.04, 0.01]} />
               <meshStandardMaterial color="#fff1d0" emissive="#ffd9a0" emissiveIntensity={1.0} toneMapped={false} />
             </mesh>
-            {/* The strip of light under the door: the clue */}
-            <mesh name={`sonia-door-${door.index}-strip`} position={[0, 0.006, t / 2 + 0.18]} visible={clue} receiveShadow={false}>
-              <boxGeometry args={[door.width - 0.1, 0.012, 0.16]} />
-              <meshStandardMaterial color="#ffe8b0" emissive={STRIP} emissiveIntensity={(open ? 3 : 1.0) * strength} toneMapped={false} />
-            </mesh>
+            {/* The clues: the strip of light under the door (the chalk sits on the leaf below) */}
             {clue && (
-              <pointLight name={`sonia-door-${door.index}-strip-light`} position={[0, 0.08, t / 2 + 0.35]} color={STRIP} intensity={(open ? 5 : 1.1) * strength} distance={3} decay={2} />
+              <group name={`sonia-clue-${door.index}`} userData={{ door: door.index }}>
+                <group name={`sonia-lightstrip-${door.index}`}>
+                  <mesh position={[0, lightStrip.gap / 2, LEAF_FRONT + 0.004]}>
+                    <boxGeometry args={[lightWidth, lightStrip.gap, 0.01]} />
+                    <meshBasicMaterial color={lightStrip.color} transparent opacity={Math.min(1, 0.35 + 0.65 * strength)} toneMapped={false} />
+                  </mesh>
+                  <mesh position={[0, 0.012, LEAF_FRONT + lightStrip.spill / 2]} rotation={[-Math.PI / 2, 0, 0]}>
+                    <planeGeometry args={[lightWidth, lightStrip.spill]} />
+                    <meshBasicMaterial color={lightStrip.color} transparent opacity={Math.min(0.8, lightStrip.spillOpacity * strength * boost)} depthWrite={false} toneMapped={false} />
+                  </mesh>
+                  {lightStrip.lightIntensity > 0 && (
+                    <pointLight position={[0, 0.1, LEAF_FRONT + 0.3]} color={lightStrip.color} intensity={lightStrip.lightIntensity * strength * boost} distance={lightStrip.lightDistance} />
+                  )}
+                </group>
+              </group>
             )}
             <group name={`sonia-door-${door.index}-hinge`} position={[-hw, 0, t / 2 + 0.04]} rotation={[0, open ? -1.6 : 0, 0]}>
               <mesh
@@ -417,26 +428,30 @@ function SoniaHall({ triedDoors = [], openDoor = null, clueDoor = null, clueStre
               >
                 <boxGeometry args={[door.width - 0.04, door.height - 0.04, 0.06]} />
                 <meshStandardMaterial color={DOOR} roughness={0.6} metalness={0.1} />
-                {/* The small window in the leaf, the push bar and the lever handle on the latch side */}
+                {/* The small window in the leaf and the handle (SONIA_CLUES.handle: the same on every door) */}
                 <mesh position={[0, 0.45, 0.035]}>
                   <boxGeometry args={[0.26, 0.5, 0.02]} />
                   <meshStandardMaterial color="#101620" emissive="#1a2233" emissiveIntensity={0.3} roughness={0.2} metalness={0.3} />
                 </mesh>
-                <mesh position={[0, -0.12, 0.07]}>
-                  <boxGeometry args={[1.0, 0.05, 0.05]} />
-                  <meshStandardMaterial color="#aeb6bf" metalness={0.6} roughness={0.35} />
+                <mesh name={`sonia-handle-${door.index}`} position={[hx, hy, 0.03 + 0.03]}>
+                  <boxGeometry args={[handle.length, 0.025, 0.05]} />
+                  <meshStandardMaterial color={handle.color} metalness={0.6} roughness={0.4} />
                 </mesh>
-                <mesh name={`sonia-door-${door.index}-handle`} position={[0.5, -0.1, 0.06]}>
-                  <boxGeometry args={[0.06, 0.06, 0.08]} />
-                  <meshStandardMaterial color="#c9d0d8" metalness={0.5} roughness={0.3} />
-                </mesh>
-                <mesh position={[0.42, -0.1, 0.095]}>
-                  <boxGeometry args={[0.2, 0.04, 0.04]} />
-                  <meshStandardMaterial color="#c9d0d8" metalness={0.5} roughness={0.3} />
-                </mesh>
-                <mesh name={`sonia-door-${door.index}-chalk`} geometry={chalkGeometry} visible={clue}>
-                  <meshStandardMaterial color={CHALK} roughness={1} transparent opacity={0.9 * strength} />
-                </mesh>
+                {clue && (
+                  <group name={`sonia-chalk-${door.index}`} position={[hx, hy, 0.03]}>
+                    {/* Dust on the handle itself, then the smudges on the door around it. */}
+                    <mesh position={[0, 0.013, 0.03]}>
+                      <boxGeometry args={[handle.length * 0.7 * chalk.size, 0.006, 0.052]} />
+                      <meshBasicMaterial color={chalk.color} transparent opacity={chalk.opacity * strength} toneMapped={false} />
+                    </mesh>
+                    {SMUDGES.slice(0, chalk.marks).map(([dx, dy, rot, len], i) => (
+                      <mesh key={i} position={[dx * chalk.size, dy * chalk.size, 0.002]} rotation={[0, 0, rot]}>
+                        <planeGeometry args={[0.12 * len * chalk.size, 0.018 * chalk.size]} />
+                        <meshBasicMaterial color={chalk.color} transparent opacity={chalk.opacity * 0.8 * strength} depthWrite={false} toneMapped={false} />
+                      </mesh>
+                    ))}
+                  </group>
+                )}
                 <mesh name={`sonia-door-${door.index}-cross`} geometry={crossGeometry} visible={tried && !open}>
                   <meshStandardMaterial color={CROSS} emissive="#7a0a10" emissiveIntensity={0.5} roughness={0.6} />
                 </mesh>

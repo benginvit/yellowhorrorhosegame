@@ -302,6 +302,16 @@ function App() {
     }
   }, [gameState.ikeaPhase, gameState.selmaPhase, gameState.gameOver])
 
+  // Sonia caught the player for the last time: her "failed" line, a moment after stopAllSounds has cleared the level's sounds.
+  useEffect(() => {
+    if (!gameState.gameOver || levels[gameState.currentLevel - 1]?.name !== 'Sonia') return undefined
+    const timer = setTimer(() => {
+      try { playVoiceRecording('Sonia', 'failed', languageRef.current) } catch (e) { /* audio blocked: nothing to play */ }
+    }, 150)
+    return () => clearTimer(timer)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gameState.gameOver, gameState.currentLevel])
+
   // `level` comes from the staging level buttons (UI.jsx); without it the URL's
   // ?level=N applies (test / level-select builds) or the game starts on level 1.
   const startGame = (level) => {

@@ -2,6 +2,7 @@
 import { setTimer, clearTimer } from '../testMode'
 import { getTranslation } from '../translations'
 import { SELMA_LINE_KEYS } from '../levels/selmaLayout'
+import { SONIA_LINE_KEYS } from '../levels/soniaLayout'
 
 let audioContext = null
 
@@ -91,7 +92,8 @@ export const preloadAudioFiles = (language = 'sv') => {
   const filesToPreload = [
     { character: 'Astrid', actions: ['wake', 'failed', 'success', 'snoring'] },
     { character: 'Molltas', actions: ['meow'] },
-    { character: 'Rasmus', actions: ['kottbullar', 'lingondryck'] }
+    { character: 'Rasmus', actions: ['kottbullar', 'lingondryck'] },
+    { character: 'Sonia', actions: ['intro', 'laugh', 'caught', 'failed', 'success'] }
   ]
 
   preloadedAudio = {}
@@ -142,8 +144,8 @@ const duckWhile = (subscribe) => {
   subscribe(release)
 }
 
-// Rasmus' and Selma's lines are ducked over the music; the ducking ends when the clip ends, fails or is stopped.
-const DUCKED_VOICES = ['Rasmus', 'Selma']
+// Rasmus', Selma's and Sonia's lines are ducked over the music; the ducking ends when the clip ends, fails or is stopped.
+const DUCKED_VOICES = ['Rasmus', 'Selma', 'Sonia']
 export const playVoiceRecording = (characterName, action, language = 'en') => {
   const audio = playVoiceClip(characterName, action, language)
   if (DUCKED_VOICES.includes(characterName) && audio) {
@@ -296,6 +298,8 @@ const playVoiceClip = (characterName, action, language = 'en') => {
 function playFallbackSound(action, characterName, language) {
   if (characterName === 'Selma') {
     playSelmaFallback(action, language)
+  } else if (characterName === 'Sonia') {
+    playSoniaFallback(action, language)
   } else if (action === 'wake') {
     playJumpscareSound()
   } else if (action === 'catch') {
@@ -329,6 +333,92 @@ function playSelmaFallback(action, language = 'en') {
     utterance.onerror = release
   })
   synth.speak(utterance)
+}
+
+// Sonia's temporary voice until public/sounds/<lang>/sonia-<action>.m4a exist (intro, laugh, caught, failed, success):
+// synthetic speech, a bright quick voice (lower for 'failed'), plus a generated hit for 'caught'. Silent where
+// speechSynthesis is missing. Real recordings are picked up automatically, see VOICE_RECORDING_GUIDE.md.
+function playSoniaFallback(action, language = 'en') {
+  if (action === 'caught') playHitSound()
+  const key = SONIA_LINE_KEYS[action]
+  const synth = typeof window !== 'undefined' ? window.speechSynthesis : null
+  if (!key || !synth || typeof SpeechSynthesisUtterance === 'undefined') return
+  const utterance = new SpeechSynthesisUtterance(getTranslation(language, key))
+  utterance.lang = language === 'sv' ? 'sv-SE' : 'en-US'
+  utterance.pitch = action === 'failed' ? 0.8 : action === 'laugh' ? 1.9 : 1.5
+  utterance.rate = action === 'laugh' ? 1.3 : 1.1
+  utterance.volume = voiceVolume('Sonia')
+  duckWhile((release) => {
+    utterance.onend = release
+    utterance.onerror = release
+  })
+  synth.speak(utterance)
+}
+
+// A burst of filtered noise: the building block of the whoosh, the thud and the door rattle.
+const noiseBurst = (ctx, start, duration, { type = 'bandpass', from, to, gain = 0.3, q = 1, attack = 0.02 }) => {
+  const buffer = ctx.createBuffer(1, Math.max(1, Math.floor(ctx.sampleRate * duration)), ctx.sampleRate)
+  const data = buffer.getChannelData(0)
+  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
+  const noise = ctx.createBufferSource()
+  noise.buffer = buffer
+  const filter = ctx.createBiquadFilter()
+  filter.type = type
+  filter.Q.value = q
+  filter.frequency.setValueAtTime(from, start)
+  filter.frequency.exponentialRampToValueAtTime(to, start + duration)
+  const g = ctx.createGain()
+  g.gain.setValueAtTime(0.0001, start)
+  g.gain.linearRampToValueAtTime(gain, start + attack)
+  g.gain.exponentialRampToValueAtTime(0.001, start + duration)
+  noise.connect(filter)
+  filter.connect(g)
+  g.connect(ctx.destination)
+  noise.start(start)
+}
+
+// "Whoosh" for a flip or screw: a rising, then falling band of air. `pitch` > 1 is a faster, higher one (screws).
+export const playWhooshSound = (pitch = 1) => {
+  const ctx = getAudioContext()
+  const now = ctx.currentTime
+  noiseBurst(ctx, now, 0.45, { from: 500 * pitch, to: 2400 * pitch, gain: 0.28, q: 2.5, attack: 0.18 })
+}
+
+// Dull "thud" of a landing: a low sine drop with a short burst of low noise.
+export const playThudSound = () => {
+  const ctx = getAudioContext()
+  const now = ctx.currentTime
+  const osc = ctx.createOscillator()
+  const gain = ctx.createGain()
+  osc.type = 'sine'
+  osc.frequency.setValueAtTime(120, now)
+  osc.frequency.exponentialRampToValueAtTime(45, now + 0.18)
+  gain.gain.setValueAtTime(0.0001, now)
+  gain.gain.linearRampToValueAtTime(0.55, now + 0.01)
+  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25)
+  osc.connect(gain)
+  gain.connect(ctx.destination)
+  osc.start(now)
+  osc.stop(now + 0.25)
+  noiseBurst(ctx, now, 0.12, { type: 'lowpass', from: 600, to: 150, gain: 0.3, attack: 0.005 })
+}
+
+// A locked door being shaken: a few quick metallic clacks.
+export const playDoorRattleSound = () => {
+  const ctx = getAudioContext()
+  const now = ctx.currentTime
+  ;[0, 0.09, 0.19, 0.28, 0.4].forEach((offset, i) => {
+    noiseBurst(ctx, now + offset, 0.07, { type: 'bandpass', from: 2600 - i * 200, to: 900, gain: 0.35, q: 4, attack: 0.003 })
+  })
+}
+
+// Sonia's intro volt: the voice line, a whoosh halfway through the intro and the thud when she lands. The later sounds do
+// not play after stopAllSounds (level change, game over).
+export const playSoniaIntroSounds = (language = 'en') => {
+  const generation = soundGeneration
+  playVoiceRecording('Sonia', 'intro', language)
+  setTimer(() => { if (generation === soundGeneration) playWhooshSound() }, 900)
+  setTimer(() => { if (generation === soundGeneration) playThudSound() }, 1450)
 }
 
 // Short cheerful "pling" for a hit in Selma's timing moment.
@@ -505,7 +595,7 @@ const stopGeneratedMusic = () => {
   musicOscillators = []
 }
 
-const playGeneratedHorrorMusic = (isIntense = false, isCalm = false) => {
+const playGeneratedHorrorMusic = (isIntense = false, isCalm = false, isChase = false) => {
   const ctx = getAudioContext()
 
   // Different melodies for different modes
@@ -522,6 +612,23 @@ const playGeneratedHorrorMusic = (isIntense = false, isCalm = false) => {
       220.00, // A3
     ]
     tempo = 1200 // Very slow
+  } else if (isChase) {
+    // Sonia's chase: a quick, bouncy, minor figure with a leap in it
+    scaryMelody = [
+      523.25, // C5
+      622.25, // D#5
+      783.99, // G5
+      622.25, // D#5
+      523.25, // C5
+      587.33, // D5
+      739.99, // F#5
+      587.33, // D5
+      466.16, // A#4
+      554.37, // C#5
+      698.46, // F5
+      830.61, // G#5
+    ]
+    tempo = 330
   } else if (isIntense) {
     // Faster, more frantic melody
     scaryMelody = [
@@ -574,7 +681,7 @@ const playGeneratedHorrorMusic = (isIntense = false, isCalm = false) => {
     // Reverb-like effect with filter
     const filter = ctx.createBiquadFilter()
     filter.type = 'lowpass'
-    filter.frequency.value = isIntense ? 3000 : 2000
+    filter.frequency.value = isIntense || isChase ? 3000 : 2000
     filter.Q.value = 1
 
     osc.connect(filter)
@@ -619,10 +726,14 @@ export const createHorrorMusic = (currentLevel = 1, astridAwake = false) => {
   stopGeneratedMusic()
 
   const isAstridLevel = currentLevel === 2
+  const isSoniaLevel = currentLevel === 6
   const isAstridSleeping = isAstridLevel && !astridAwake
 
   // Use generated music with different styles for sleeping vs awake
-  if (isAstridSleeping) {
+  if (isSoniaLevel) {
+    console.log(`🤸 Playing chase music (Level ${currentLevel}, Sonia)`)
+    playGeneratedHorrorMusic(false, false, true)
+  } else if (isAstridSleeping) {
     console.log(`🎵 Playing CALM ambient music (Level ${currentLevel}, Astrid sleeping)`)
     // Very calm, slow, sparse melody for sleeping Astrid
     playGeneratedHorrorMusic(false, true) // false = not intense, true = calm mode
