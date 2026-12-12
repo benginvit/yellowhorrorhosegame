@@ -262,8 +262,9 @@ function Game({
     )
   }
 
-  // Sonia level: the gymnastics hall with four doors, Sonia's chase and the door interaction. SoniaHall and the figure in
-  // SoniaChaser are stage 1 placeholders (BENG-185); stage 2 replaces them and reads the chase through `soniaMotion`.
+  // Sonia level: the gymnastics hall with four doors (SoniaHall: the clues sit on the correct door, clueDoor), Sonia's chase
+  // (SoniaChaser runs the cycle and carries the figure, Sonia.jsx) and the door interaction; the UI / sound stage reads the
+  // chase through `soniaMotion`.
   if (isSoniaLevel) {
     return (
       <Canvas
@@ -276,7 +277,7 @@ function Game({
       >
         <Lighting variant="sonia" />
         <Suspense fallback={null}>
-          <SoniaHall triedDoors={gameState.soniaTriedDoors} openDoor={gameState.soniaPhase === 'won' ? gameState.soniaCorrectDoor : null} />
+          <SoniaHall triedDoors={gameState.soniaTriedDoors} openDoor={gameState.soniaPhase === 'won' ? gameState.soniaCorrectDoor : null} clueDoor={gameState.soniaCorrectDoor} />
           <SoniaChaser live={soniaLive} motion={soniaMotion} speed={level.speed} onCatchPlayer={onTakeDamage} />
           <SoniaInteraction onNear={onSoniaNear} onOpen={onSoniaOpen} />
           <Player

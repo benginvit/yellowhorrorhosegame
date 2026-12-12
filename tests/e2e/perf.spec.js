@@ -36,6 +36,9 @@ const SCENARIOS = [
   { name: 'outdoor-level1', level: 1 },
   { name: 'classroom-level3', level: 3 },
   { name: 'selma-level5', level: 5 },
+  // The gymnastics hall with Sonia standing (?soniaFreeze=1: the chase does not run, so she never reaches the player and
+  // the game never ends inside the measurement window; the figure's own frame work still runs).
+  { name: 'sonia-level6', level: 6, query: 'soniaFreeze=1' },
 ]
 
 const percentile = (sorted, p) => sorted[Math.min(sorted.length - 1, Math.ceil(sorted.length * p) - 1)]
@@ -43,7 +46,7 @@ const percentile = (sorted, p) => sorted[Math.min(sorted.length - 1, Math.ceil(s
 for (const scenario of SCENARIOS) {
   test(`frame time + renderer.info: ${scenario.name}`, async ({ page }, testInfo) => {
     await replayCdnFonts(page)
-    await page.goto(`/?seed=1&level=${scenario.level}`)
+    await page.goto(`/?seed=1&level=${scenario.level}${scenario.query ? `&${scenario.query}` : ''}`)
     await startGame(page)
     await waitReady(page)
     await waitTextSynced(page)

@@ -1,6 +1,10 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { test, expect } from '@playwright/test'
-import { trackErrors, startGame, waitReady, replayCdnFonts, expectNoErrors, setCamera } from './helpers.js'
-import { SONIA_DOORS, SONIA_BOUNDS, SONIA_INTRO_MS, SONIA_WON_MS, SONIA_DAMAGE, SPEEDUP_PER_WRONG_DOOR, PLAYER_START } from '../../src/levels/soniaLayout.js'
+import { trackErrors, startGame, waitReady, replayCdnFonts, expectNoErrors, setCamera, setView, hideHud } from './helpers.js'
+import { SONIA_DOORS, SONIA_BOUNDS, SONIA_INTRO_MS, SONIA_WON_MS, SONIA_DAMAGE, SPEEDUP_PER_WRONG_DOOR, PLAYER_START, SONIA_HALL, SONIA_WALL, SONIA_EQUIPMENT, SONIA_TRICKS, SONIA_TRICK_SPINS } from '../../src/levels/soniaLayout.js'
+import { SONIA_HEAD_TURN_AT, SONIA_SALUTE_ARMS, soniaTuck } from '../../src/levels/soniaPose.js'
 import { SELMA_INTRO_MS, SELMA_WON_MS, SELMA_NAILS, SELMA_STEPS } from '../../src/levels/selmaLayout.js'
 
 // Sonia level (level 6, BENG-185 stage 1) on the frozen clock, driven through window.__YHH_TEST_MODE__.sonia /
@@ -275,6 +279,318 @@ test.describe('sonia', () => {
     await page.locator('.victory-screen .restart-btn').click()
     await expect(hud).toContainText('7: Maria')
     expect((await sonia(page)).soniaPhase).toBeNull()
+    expectNoErrors(errors)
+  })
+})
+
+// --- 3D (SoniaHall.jsx, Sonia.jsx, BENG-186): the hall, the doors and the figure, read through the scene hooks: the
+// figure group "sonia-figure" carries userData.soniaPose (see Sonia.jsx), the doors are "sonia-door-<i>" with their
+// hinge, cross, strip, chalk and glow (see SoniaHall.jsx).
+const pose = (page) => page.evaluate(() => window.__YHH_TEST_MODE__.scene.getObjectByName('sonia-figure')?.userData.soniaPose ?? null)
+
+/**
+ * World-space bounds of everything under a named object: the corners of every descendant mesh's geometry bounding
+ * box through its world matrix. null when the object is not in the scene or has no mesh.
+ */
+const worldBox = (page, name) => page.evaluate((n) => {
+  const o = window.__YHH_TEST_MODE__.scene.getObjectByName(n)
+  if (!o) return null
+  o.updateWorldMatrix(true, true)
+  const b = { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity, minZ: Infinity, maxZ: -Infinity, meshes: 0 }
+  o.traverse((m) => {
+    if (!m.isMesh) return
+    m.geometry.computeBoundingBox()
+    const bb = m.geometry.boundingBox
+    for (const x of [bb.min.x, bb.max.x]) for (const y of [bb.min.y, bb.max.y]) for (const z of [bb.min.z, bb.max.z]) {
+      const v = m.localToWorld(m.position.clone().set(x, y, z))
+      b.minX = Math.min(b.minX, v.x); b.maxX = Math.max(b.maxX, v.x)
+      b.minY = Math.min(b.minY, v.y); b.maxY = Math.max(b.maxY, v.y)
+      b.minZ = Math.min(b.minZ, v.z); b.maxZ = Math.max(b.maxZ, v.z)
+    }
+    b.meshes++
+  })
+  return b.meshes ? b : null
+}, name)
+
+/** Door parts: visibility and the hinge angle, from the scene. */
+const doorParts = (page, index) => page.evaluate((i) => {
+  const api = window.__YHH_TEST_MODE__
+  const get = (suffix) => api.scene.getObjectByName(`sonia-door-${i}${suffix}`)
+  const leaf = get('')
+  const strip = get('-strip')
+  return {
+    userData: { ...leaf.userData },
+    hinge: get('-hinge').rotation.y,
+    cross: get('-cross').visible,
+    chalk: get('-chalk').visible,
+    strip: strip.visible,
+    stripGlow: strip.material.emissiveIntensity,
+    stripLight: Boolean(get('-strip-light')),
+    glow: get('-glow').visible,
+  }
+}, index)
+
+/** Screenshot of the 3D scene without the HUD: attached to the report and written to test-results/sonia-screens/<name>.png (PR screenshots; not committed). */
+const SCREENS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../test-results/sonia-screens')
+async function shot(page, testInfo, name) {
+  await hideHud(page)
+  await page.evaluate(() => window.__YHH_TEST_MODE__.advance(1, 0))
+  const body = await page.screenshot()
+  await testInfo.attach(name, { body, contentType: 'image/png' })
+  fs.mkdirSync(SCREENS_DIR, { recursive: true })
+  fs.writeFileSync(path.join(SCREENS_DIR, `${name}.png`), body)
+}
+
+const INNER_X = SONIA_HALL.maxX - SONIA_WALL / 2
+const INNER_Z = SONIA_HALL.maxZ - SONIA_WALL / 2
+const camPos = (page) => page.evaluate(() => { const p = window.__YHH_TEST_MODE__.camera.position; return { x: p.x, z: p.z } })
+
+/**
+ * Keeps the player out of Sonia's reach while the chase runs: whenever she is within 10 m, the camera jumps to the hall
+ * corner farthest from her (>= 11.5 m away: one cycle closes at most 3.4 m of running plus the 6 m flip).
+ */
+async function keepAway(page, motion) {
+  const c = await camPos(page)
+  const [sx, , sz] = motion.position
+  if (Math.hypot(c.x - sx, c.z - sz) >= 10) return
+  let best = null
+  for (const x of [SONIA_BOUNDS.minX + 0.5, SONIA_BOUNDS.maxX - 0.5]) for (const z of [SONIA_BOUNDS.minZ + 0.5, SONIA_BOUNDS.maxZ - 0.5]) {
+    const d = Math.hypot(x - sx, z - sz)
+    if (!best || d > best.d) best = { x, z, d }
+  }
+  await setCamera(page, best.x, best.z)
+}
+
+test.describe('sonia-3d', () => {
+  test('the hall matches the colliders: every solid piece fills its footprint, the mats are flat, nothing else stands in the hall, the doors sit in their walls', async ({ page }, testInfo) => {
+    const errors = trackErrors(page)
+    await replayCdnFonts(page)
+    await openSonia(page, { door: 2, soniaFreeze: true })
+    await page.evaluate(() => window.__YHH_TEST_MODE__.advance(2, 1 / 60))
+    for (const e of SONIA_EQUIPMENT) {
+      const b = await worldBox(page, `sonia-${e.name}`)
+      expect(b, `sonia-${e.name} is in the scene`).not.toBeNull()
+      const collider = { minX: e.position[0] - e.w / 2, maxX: e.position[0] + e.w / 2, minZ: e.position[2] - e.d / 2, maxZ: e.position[2] + e.d / 2 }
+      const tol = 0.02
+      // Inside the footprint (nothing visible pokes out of the collider) ...
+      expect(b.minX, `${e.name}: minX`).toBeGreaterThanOrEqual(collider.minX - tol)
+      expect(b.maxX, `${e.name}: maxX`).toBeLessThanOrEqual(collider.maxX + tol)
+      expect(b.minZ, `${e.name}: minZ`).toBeGreaterThanOrEqual(collider.minZ - tol)
+      expect(b.maxZ, `${e.name}: maxZ`).toBeLessThanOrEqual(collider.maxZ + tol)
+      // ... and filling it (no invisible margin the player bumps into), at the layout height.
+      expect(b.maxX - b.minX, `${e.name}: fills the footprint along x`).toBeGreaterThanOrEqual(e.w - 0.05)
+      expect(b.maxZ - b.minZ, `${e.name}: fills the footprint along z`).toBeGreaterThanOrEqual(e.d - 0.05)
+      expect(Math.abs(b.maxY - e.h), `${e.name}: height ${b.maxY} vs layout ${e.h}`).toBeLessThanOrEqual(0.05)
+      expect(b.minY).toBeLessThanOrEqual(0.05)
+      if (!e.solid) expect(b.maxY, `${e.name} is walked on`).toBeLessThanOrEqual(0.12)
+    }
+    for (const name of ['sonia-mat-runup', 'sonia-mat-landing', 'sonia-mat-bars']) {
+      const b = await worldBox(page, name)
+      expect(b, `${name} is in the scene`).not.toBeNull()
+      expect(b.maxY, `${name} is a thin mat the player walks on`).toBeLessThanOrEqual(0.08)
+    }
+    // Nothing else free-standing: every other mesh of the hall that reaches into the player's height either hangs on a
+    // wall (within 0.6 of an inner face) or is above head height.
+    const strays = await page.evaluate(([innerX, innerZ]) => {
+      const api = window.__YHH_TEST_MODE__
+      const hall = api.scene.getObjectByName('sonia-hall')
+      const skip = new Set(['sonia-mat', 'sonia-trampoline', 'sonia-beam', 'sonia-vault', 'sonia-bars'])
+      const out = []
+      hall.updateWorldMatrix(true, true)
+      hall.traverse((m) => {
+        if (!m.isMesh) return
+        for (let a = m; a && a !== hall; a = a.parent) if (skip.has(a.name)) return
+        m.geometry.computeBoundingBox()
+        const bb = m.geometry.boundingBox
+        const b = { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity, minZ: Infinity, maxZ: -Infinity }
+        for (const x of [bb.min.x, bb.max.x]) for (const y of [bb.min.y, bb.max.y]) for (const z of [bb.min.z, bb.max.z]) {
+          const v = m.localToWorld(m.position.clone().set(x, y, z))
+          b.minX = Math.min(b.minX, v.x); b.maxX = Math.max(b.maxX, v.x); b.minY = Math.min(b.minY, v.y)
+          b.maxY = Math.max(b.maxY, v.y); b.minZ = Math.min(b.minZ, v.z); b.maxZ = Math.max(b.maxZ, v.z)
+        }
+        const onWall = b.minX <= -innerX + 0.6 || b.maxX >= innerX - 0.6 || b.minZ <= -innerZ + 0.6 || b.maxZ >= innerZ - 0.6
+        const inReach = b.maxY > 0.15 && b.minY < 1.5
+        if (!onWall && inReach) out.push({ name: m.name || m.parent?.name || '(unnamed)', ...b })
+      })
+      return out
+    }, [INNER_X, INNER_Z])
+    expect(strays, `free-standing hall meshes without a collider: ${JSON.stringify(strays)}`).toEqual([])
+    // The four doors: the leaf of each sits on its wall plane, SONIA_DOORS high and wide.
+    for (const d of SONIA_DOORS) {
+      const b = await worldBox(page, `sonia-door-${d.index}`)
+      expect(b).not.toBeNull()
+      const alongX = d.facing[2] !== 0
+      const depth = alongX ? Math.abs((b.minZ + b.maxZ) / 2 - d.position[2]) : Math.abs((b.minX + b.maxX) / 2 - d.position[0])
+      expect(depth, `door ${d.index} hangs on its wall`).toBeLessThanOrEqual(0.35)
+      expect((alongX ? b.maxX - b.minX : b.maxZ - b.minZ), `door ${d.index} width`).toBeGreaterThanOrEqual(d.width - 0.1)
+      expect(b.maxY, `door ${d.index} height`).toBeGreaterThanOrEqual(d.height - 0.1)
+      expect(b.maxY).toBeLessThanOrEqual(d.height + 0.1)
+      expect(await doorParts(page, d.index)).toMatchObject({ userData: { index: d.index, tried: false, open: false }, hinge: 0, cross: false, glow: false })
+    }
+    await setView(page, { x: 0, z: 5.5, yaw: 0 })
+    await shot(page, testInfo, 'sonia-hall')
+    expectNoErrors(errors)
+  })
+
+  test('doors: the clues (light strip, chalk) sit on the correct door only, a tried door gets the red cross, the right door swings open on the lit corridor', async ({ page }, testInfo) => {
+    const errors = trackErrors(page)
+    await replayCdnFonts(page)
+    await toChase(page, { door: 2, soniaFreeze: true })
+    for (const d of SONIA_DOORS) {
+      const parts = await doorParts(page, d.index)
+      const clue = d.index === 2
+      expect(parts, `door ${d.index}`).toMatchObject({ strip: clue, chalk: clue, stripLight: clue, cross: false, glow: false, hinge: 0 })
+    }
+    const before = (await doorParts(page, 2)).stripGlow
+    expect(before).toBeGreaterThan(0)
+    await setView(page, { x: 5, z: 6.4, yaw: Math.PI, pitch: -0.3 })
+    await shot(page, testInfo, 'sonia-door-clue')
+
+    await tryDoor(page, 1)
+    await ADVANCE(page, 0.2)
+    await expect.poll(() => doorParts(page, 1)).toMatchObject({ userData: { index: 1, tried: true, open: false }, cross: true, strip: false, chalk: false, hinge: 0 })
+    expect(await doorParts(page, 0)).toMatchObject({ cross: false })
+    expect(await doorParts(page, 2)).toMatchObject({ cross: false })
+    await setView(page, { x: 8.4, z: -2, yaw: -Math.PI / 2 - Math.PI, pitch: 0.35 })
+    await shot(page, testInfo, 'sonia-door-tried')
+
+    await tryDoor(page, 2)
+    await expect.poll(async () => (await sonia(page)).soniaPhase).toBe('won')
+    await ADVANCE(page, 0.2)
+    const won = await doorParts(page, 2)
+    expect(won).toMatchObject({ userData: { index: 2, tried: false, open: true }, cross: false, strip: true, glow: true })
+    expect(Math.abs(won.hinge), 'the leaf has swung open').toBeGreaterThan(1)
+    expect(won.stripGlow, 'the strip brightens with the open door').toBeGreaterThan(before)
+    expect(await doorParts(page, 1)).toMatchObject({ cross: true, hinge: 0, glow: false })
+    await setView(page, { x: 5, z: 5.5, yaw: Math.PI, pitch: 0 })
+    await shot(page, testInfo, 'sonia-door-won')
+    expectNoErrors(errors)
+  })
+
+  test('the eyes follow the player: head and pupils turn toward the camera while she stands, the smile never changes', async ({ page }) => {
+    const errors = trackErrors(page)
+    await replayCdnFonts(page)
+    await openSonia(page, { door: 0, soniaFreeze: true })
+    const look = async (x) => {
+      await setCamera(page, x, 2)
+      await page.evaluate(() => window.__YHH_TEST_MODE__.advance(30, 1 / 60)) // the head eases onto the player
+      const p = await pose(page)
+      const pupil = await page.evaluate(() => window.__YHH_TEST_MODE__.scene.getObjectByName('sonia-eye-l').children[1].position.x)
+      return { headYaw: p.headYaw, wantYaw: p.wantYaw, pupil, headFollow: p.headFollow }
+    }
+    const left = await look(-5)
+    const right = await look(5)
+    const centre = await look(0)
+    // She faces +z (yaw 0 at the start, the player ahead): a player to her left (+x in her space) gives a positive head yaw.
+    expect(left.headFollow).toBeGreaterThan(0.95)
+    expect(left.headYaw).toBeLessThan(-0.3)
+    expect(right.headYaw).toBeGreaterThan(0.3)
+    expect(Math.abs(centre.headYaw)).toBeLessThan(0.05)
+    expect(Math.sign(left.pupil)).toBe(Math.sign(left.headYaw))
+    expect(Math.sign(right.pupil)).toBe(Math.sign(right.headYaw))
+    expect(left.pupil).not.toBe(right.pupil)
+    const smile = await page.evaluate(() => {
+      const s = window.__YHH_TEST_MODE__.scene.getObjectByName('sonia-smile')
+      return { visible: s.visible, children: s.children.length, w: s.children[0].geometry.parameters.width }
+    })
+    expect(smile).toMatchObject({ visible: true, children: 4 })
+    expect(smile.w).toBeGreaterThan(0.12) // the wide, stiff grin
+    expectNoErrors(errors)
+  })
+
+  test('the tricks tell apart in 3D: a volt somersaults tucked, a skruv twists straight, a dubbelskruv twists twice; run, windup and landing poses; no jump at the motion boundaries', async ({ page }) => {
+    const errors = trackErrors(page)
+    await replayCdnFonts(page)
+    await toChase(page, { door: 3 })
+    const seen = {} // trick -> { maxPitch, maxTwist, maxTuck }
+    const runSwings = []
+    const windups = []
+    const landsEarly = []
+    const landsLate = []
+    let jumps = 0
+    let steps = 0
+    const MAX_JUMPS = 14
+    while (jumps < MAX_JUMPS && Object.keys(seen).length < SONIA_TRICKS.length && steps < 600) {
+      await ADVANCE(page, 0.1)
+      steps++
+      const m = (await sonia(page)).motion
+      await keepAway(page, m)
+      const p = await pose(page)
+      expect(p).not.toBeNull()
+      expect(p.motion).toBe(m.motion)
+      if (m.motion === 'run' && m.t > 0.3) runSwings.push(p.legSwing)
+      if (m.motion === 'windup' && m.t > 0.6) windups.push(p)
+      if (m.motion === 'land' && m.t < SONIA_HEAD_TURN_AT - 0.1) landsEarly.push(p)
+      if (m.motion === 'land' && m.t > 0.85) landsLate.push(p)
+      if (m.motion !== 'flip') continue
+      // A flip: follow it frame by frame (1/60) to the landing and record the extremes and the per-frame changes.
+      jumps++
+      const trick = m.trick
+      expect(SONIA_TRICKS).toContain(trick)
+      const rec = seen[trick] ?? (seen[trick] = { maxPitch: 0, maxTwist: 0, maxTuck: 0, frames: 0 })
+      // The first sample is up to 0.1 s into the flip: the tuck is exactly the ramp of soniaTuck at that t (0 at takeoff).
+      expect(Math.abs(p.tuck - (trick === 'volt' ? soniaTuck(m.t) : 0)), `${trick}: tuck ${p.tuck} at t ${m.t}`).toBeLessThan(1e-6)
+      let prev = p
+      for (let f = 0; f < 60; f++) {
+        await page.evaluate(() => window.__YHH_TEST_MODE__.advance(1, 1 / 60))
+        const q = await pose(page)
+        const mm = (await sonia(page)).motion
+        rec.frames++
+        if (mm.motion !== 'flip') {
+          // The first landing frame: the body is straight and upright again, the flip ended on a whole turn.
+          expect(q.motion).toBe('land')
+          expect(q.pitch).toBe(0)
+          expect(q.twist).toBe(0)
+          expect(q.tuck).toBe(0)
+          expect(prev.tuck, `${trick}: straight before touching down`).toBeLessThan(0.3)
+          const turns = SONIA_TRICK_SPINS[trick] * Math.PI * 2
+          const last = trick === 'volt' ? prev.pitch : prev.twist
+          expect(Math.min(last % turns, turns - (last % turns)), `${trick}: the last airborne frame is close to ${turns.toFixed(2)} rad`).toBeLessThan(1.0)
+          break
+        }
+        rec.maxPitch = Math.max(rec.maxPitch, q.pitch)
+        rec.maxTwist = Math.max(rec.maxTwist, q.twist)
+        rec.maxTuck = Math.max(rec.maxTuck, q.tuck)
+        // No jerk inside the flip: the rotation, the tuck and the eased arm values move a little per frame.
+        expect(Math.abs(q.pitch - prev.pitch), `${trick}: pitch step`).toBeLessThan(0.45)
+        expect(Math.abs(q.twist - prev.twist), `${trick}: twist step`).toBeLessThan(0.8)
+        expect(Math.abs(q.tuck - prev.tuck), `${trick}: tuck step`).toBeLessThan(0.2)
+        expect(Math.abs(q.armPitch - prev.armPitch), `${trick}: arm step`).toBeLessThan(0.6)
+        prev = q
+      }
+    }
+    console.log(`[sonia-3d] ${jumps} jumps, ${steps} steps, tricks ${JSON.stringify(seen)}`)
+    for (const trick of SONIA_TRICKS) expect(seen[trick], `a ${trick} happened within ${MAX_JUMPS} jumps`).toBeTruthy()
+    const volt = seen.volt
+    const skruv = seen.skruv
+    const dubbel = seen.dubbelskruv
+    // Volt: a somersault about the sideways axis, tucked at the top, never twisting.
+    expect(volt.maxPitch).toBeGreaterThan(4.5)
+    expect(volt.maxTwist).toBe(0)
+    expect(volt.maxTuck).toBeGreaterThan(0.9)
+    // Skruv: one twist about the long axis, straight body; dubbelskruv: two twists.
+    expect(skruv.maxTwist).toBeGreaterThan(4.5)
+    expect(skruv.maxTwist).toBeLessThan(2 * Math.PI + 0.01)
+    expect(skruv.maxPitch).toBe(0)
+    expect(skruv.maxTuck).toBe(0)
+    expect(dubbel.maxTwist).toBeGreaterThan(2 * Math.PI + 2)
+    expect(dubbel.maxPitch).toBe(0)
+    expect(dubbel.maxTuck).toBe(0)
+    // Run: the legs swing both ways. Windup: crouched, arms behind. Landing: the salute, the head on the player only after the turn.
+    expect(Math.max(...runSwings)).toBeGreaterThan(0.4)
+    expect(Math.min(...runSwings)).toBeLessThan(-0.4)
+    expect(windups.length).toBeGreaterThan(0)
+    for (const w of windups) {
+      expect(w.armPitch).toBeLessThan(-0.8)
+      expect(w.crouch).toBeGreaterThan(0.4)
+    }
+    expect(landsEarly.length).toBeGreaterThan(0)
+    expect(landsLate.length).toBeGreaterThan(0)
+    for (const l of landsEarly) expect(l.headFollow).toBeLessThan(0.3)
+    for (const l of landsLate) {
+      expect(l.armPitch).toBeGreaterThan(SONIA_SALUTE_ARMS - 0.3)
+      expect(l.headFollow).toBeGreaterThan(0.9)
+    }
     expectNoErrors(errors)
   })
 })

@@ -8,10 +8,12 @@ import { VIEWS } from './views.js'
 async function capture(page, view) {
   await replayCdnFonts(page)
   await openFrozen(page, { level: view.level, phase: view.phase })
-  // The frozen clock only moves with advance(): `advance` (seconds) walks the game timers, then ~0.5 s lets visuals ease onto them.
+  // The frozen clock only moves with advance(): `advance` (seconds) walks the game timers in 0.5 s steps, then `settle`
+  // seconds of 1/60 frames (0.5 by default) let visuals ease onto them. A state change the timers trigger commits between
+  // the two calls, so the settle frames run in the new state (the Sonia chase starts with its first frame).
   if (view.advance) {
     await page.evaluate((s) => window.__YHH_TEST_MODE__.advance(Math.round(s * 2), 1 / 2), view.advance)
-    await page.evaluate(() => window.__YHH_TEST_MODE__.advance(30, 1 / 60))
+    await page.evaluate((s) => window.__YHH_TEST_MODE__.advance(Math.round(s * 60), 1 / 60), view.settle ?? 0.5)
   }
   await setView(page, view)
   await waitTextSynced(page)
