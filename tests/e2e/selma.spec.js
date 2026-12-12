@@ -255,7 +255,8 @@ test.describe('selma', () => {
       }
     })
     await toNails(page)
-    await page.waitForTimeout(300)
+    // play() resolves once the clip has started: wait for that instead of a fixed delay (slow on a loaded CI runner).
+    await expect.poll(() => page.evaluate(() => window.__selmaAudio.played), { timeout: 30_000, message: 'the intro clip actually plays (a green test must not mean silence)' }).toBeGreaterThan(0)
     const log = await page.evaluate(() => window.__selmaAudio)
     expect(log.calls, 'the intro clip is started').toBeGreaterThan(0)
     expect(log.played, 'the intro clip actually plays (a green test must not mean silence)').toBeGreaterThan(0)
