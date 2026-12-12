@@ -3,23 +3,26 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { SONIA_START, SONIA_DAMAGE, soniaSpeedFactor } from '../levels/soniaLayout'
 import { createSoniaChase, stepSoniaChase } from '../levels/soniaChase'
 import { rand, isSoniaFrozen } from '../testMode'
+import Sonia from './Sonia'
 
 /**
- * Runs Sonia's chase cycle (levels/soniaChase.js) and draws the stage 1 placeholder: a blocky figure that
- * spins during the flip. Stage 2 (3D) replaces the figure in this file and reads the same motion.
+ * Runs Sonia's chase cycle (levels/soniaChase.js) and carries her figure (Sonia.jsx): the group "sonia" gets her
+ * position and yaw every frame, the figure animates itself from the same frame (the trick rotation is hers, so the
+ * group itself never spins).
  *
  * Every frame during 'chase' the cycle is stepped with the frame's dt and the camera position; outside
  * 'chase' (intro, won) and while frozen (test builds, ?soniaFreeze=1) she stands still. A caught player gets
  * onCatchPlayer(SONIA_DAMAGE) (App.takeDamage: blood splatter, health, game over through the existing path).
  *
- * The frame's motion is written to `motion` (a ref from App; the contract for stage 2 and the test API):
+ * The frame's motion is written to `motion` (a ref from App; the contract for the UI / sound stage and the test API):
  *   { position: [x, y, z], yaw, motion: 'run'|'windup'|'flip'|'land', trick, t: 0..1, spin, speedFactor, jumps,
  *     hit (true on the frame she caught the player), active (the cycle was stepped this frame) }
- * and mirrored on the group "sonia" as userData.sonia (scene inspection).
+ * and mirrored on the group "sonia" as userData.sonia (scene inspection). The frame callback runs before the
+ * figure's (priority -1), so the figure always draws the current frame.
  *
  * @param {object} props
  * @param {{ current: { soniaPhase, wrongDoors } }} props.live  App state mirrored by Game.jsx (read every frame, never through props)
- * @param {{ current: object|null }} props.motion  written every frame, see above
+ * @param {{ current: object|null }} [props.motion]  written every frame, see above
  * @param {number} props.speed  the level's speed (levels[].speed, 2.4)
  * @param {(amount: number) => void} props.onCatchPlayer
  */
@@ -27,6 +30,7 @@ function SoniaChaser({ live, motion, speed, onCatchPlayer }) {
   const { camera } = useThree()
   const groupRef = useRef()
   const chase = useRef(createSoniaChase({ start: SONIA_START }))
+  const frameRef = useRef(null)
 
   useFrame((_, delta) => {
     const { soniaPhase, wrongDoors } = live.current
@@ -39,30 +43,19 @@ function SoniaChaser({ live, motion, speed, onCatchPlayer }) {
     }
     const s = chase.current
     const frame = { position: s.position, yaw: s.yaw, motion: s.motion, trick: s.trick, t: s.t, spin: s.spin, speedFactor, jumps: s.jumps, hit: active && s.hit, active }
+    frameRef.current = frame
     if (motion) motion.current = frame
     const g = groupRef.current
     if (g) {
       g.position.set(s.position[0], s.position[1], s.position[2])
-      g.rotation.set(s.spin, s.yaw, 0, 'YXZ')
+      g.rotation.set(0, s.yaw, 0)
       g.userData.sonia = frame
     }
-  })
+  }, -1)
 
-  // Placeholder figure (about 1.6 m): body, head, a ponytail so the spin reads. Pivot at the floor.
   return (
     <group ref={groupRef} name="sonia" position={SONIA_START}>
-      <mesh name="sonia-body" position={[0, 0.75, 0]} castShadow>
-        <boxGeometry args={[0.5, 1.1, 0.3]} />
-        <meshStandardMaterial color="#d81b60" />
-      </mesh>
-      <mesh name="sonia-head" position={[0, 1.45, 0]} castShadow>
-        <boxGeometry args={[0.4, 0.4, 0.4]} />
-        <meshStandardMaterial color="#fdd8b5" />
-      </mesh>
-      <mesh name="sonia-hair" position={[0, 1.5, -0.25]}>
-        <boxGeometry args={[0.2, 0.5, 0.15]} />
-        <meshStandardMaterial color="#3b2412" />
-      </mesh>
+      <Sonia motion={frameRef} />
     </group>
   )
 }

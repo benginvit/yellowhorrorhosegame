@@ -40,7 +40,7 @@ import { SONIA_COLLIDERS } from '../levels/colliders/sonia'
 import SoniaHall from './SoniaHall'
 import SoniaChaser from './SoniaChaser'
 import SoniaInteraction from './SoniaInteraction'
-import SoniaClues from './SoniaClues'
+import { soniaClueProps } from './SoniaClues'
 import SoniaSound from './SoniaSound'
 import { PLAYER_START as SONIA_PLAYER_START, PLAYER_START_YAW as SONIA_PLAYER_START_YAW, SONIA_BOUNDS } from '../levels/soniaLayout'
 import SelmaRoom from './SelmaRoom'
@@ -264,8 +264,9 @@ function Game({
     )
   }
 
-  // Sonia level: the gymnastics hall with four doors, Sonia's chase and the door interaction. SoniaHall and the figure in
-  // SoniaChaser are stage 1 placeholders (BENG-185); stage 2 replaces them and reads the chase through `soniaMotion`.
+  // Sonia level: the gymnastics hall with four doors (SoniaHall draws the clues of the correct door; which door and how strongly
+  // is decided by soniaClueProps in SoniaClues.jsx), Sonia's chase (SoniaChaser runs the cycle and carries the figure, Sonia.jsx),
+  // her voice (SoniaSound) and the door interaction.
   if (isSoniaLevel) {
     return (
       <Canvas
@@ -278,8 +279,11 @@ function Game({
       >
         <Lighting variant="sonia" />
         <Suspense fallback={null}>
-          <SoniaHall triedDoors={gameState.soniaTriedDoors} openDoor={gameState.soniaPhase === 'won' ? gameState.soniaCorrectDoor : null} />
-          <SoniaClues correctDoor={gameState.soniaCorrectDoor} />
+          <SoniaHall
+            triedDoors={gameState.soniaTriedDoors}
+            openDoor={gameState.soniaPhase === 'won' ? gameState.soniaCorrectDoor : null}
+            {...soniaClueProps({ correctDoor: gameState.soniaCorrectDoor, phase: gameState.soniaPhase })}
+          />
           <SoniaSound motion={soniaMotion} phase={gameState.soniaPhase} language={language} />
           <SoniaChaser live={soniaLive} motion={soniaMotion} speed={level.speed} onCatchPlayer={onTakeDamage} />
           <SoniaInteraction onNear={onSoniaNear} onOpen={onSoniaOpen} />

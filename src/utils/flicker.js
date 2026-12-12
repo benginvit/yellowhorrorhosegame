@@ -97,12 +97,23 @@ function flickerFactor(clock) {
   return factor
 }
 
+/**
+ * Calls `apply(factor)` every frame with the shared flicker factor (0.5..1, see above). Nothing is called while
+ * flicker is off or the build is frozen, so a frozen frame stays byte-identical. For things that are not a
+ * light's intensity, e.g. the emissive of a fluorescent tube (SoniaHall.jsx).
+ */
+export function useFlicker(apply) {
+  useFrame((state) => {
+    if (!active) return
+    apply(flickerFactor(state.clock))
+  })
+}
+
 /** Scales ref.current.intensity by the flicker factor every frame. */
 export function useLightFlicker(base) {
   const ref = useRef()
-  useFrame((state) => {
-    if (!active || !ref.current) return
-    ref.current.intensity = base * flickerFactor(state.clock)
+  useFlicker((factor) => {
+    if (ref.current) ref.current.intensity = base * factor
   })
   return ref
 }
