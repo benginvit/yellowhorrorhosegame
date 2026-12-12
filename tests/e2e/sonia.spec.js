@@ -96,7 +96,7 @@ test.describe('sonia', () => {
     await expect.poll(() => doorInScene(page, 2)).toMatchObject({ open: true })
     await ADVANCE(page, SONIA_WON_MS / 1000)
     await expect(page.locator('.victory-screen')).toBeVisible()
-    await expect(page.locator('.victory-screen')).toContainText('RÄTT DÖRR')
+    await expect(page.locator('.victory-screen')).toContainText('DU HITTADE UT')
     await page.locator('.victory-screen .restart-btn').click()
     await expect(page.locator(HUD).first()).toContainText('7: Maria')
     expect(await sonia(page)).toMatchObject({ soniaPhase: null, soniaTriedDoors: [], soniaNearDoor: null, soniaWrongDoor: null })
@@ -184,6 +184,64 @@ test.describe('sonia', () => {
     await waitReady(page)
     expect(await sonia(page)).toMatchObject({ soniaPhase: 'intro', soniaCorrectDoor: 3, soniaTriedDoors: [] })
     await expect(health).toContainText('100%')
+    expectNoErrors(errors)
+  })
+
+  test('clues: a light strip and chalk marks sit on the correct door only (every door, ?door forced, also after a restart)', async ({ page }) => {
+    const errors = trackErrors(page)
+    await replayCdnFonts(page)
+    const clues = () => page.evaluate(() => {
+      const scene = window.__YHH_TEST_MODE__.scene
+      return [0, 1, 2, 3].map((i) => ({
+        handle: !!scene.getObjectByName(`sonia-handle-${i}`),
+        clue: !!scene.getObjectByName(`sonia-clue-${i}`),
+        light: !!scene.getObjectByName(`sonia-lightstrip-${i}`),
+        chalk: !!scene.getObjectByName(`sonia-chalk-${i}`),
+      }))
+    })
+    for (const door of [0, 1, 2, 3]) {
+      await openSonia(page, { door, soniaFreeze: true })
+      const found = await clues()
+      found.forEach((c, i) => {
+        expect(c.handle, `door ${i} has a handle`).toBe(true)
+        expect({ clue: c.clue, light: c.light, chalk: c.chalk }, `clues on door ${i} when the correct door is ${door}`).toEqual(
+          i === door ? { clue: true, light: true, chalk: true } : { clue: false, light: false, chalk: false })
+      })
+    }
+    // The clue sits at the door it belongs to (in front of its wall, under the door), not just somewhere.
+    await openSonia(page, { door: 2, soniaFreeze: true })
+    const pos = await page.evaluate(() => {
+      const o = window.__YHH_TEST_MODE__.scene.getObjectByName('sonia-lightstrip-2')
+      o.updateWorldMatrix(true, false)
+      const v = o.getWorldPosition(new o.position.constructor())
+      return [v.x, v.y, v.z]
+    })
+    const d = SONIA_DOORS[2]
+    expect(Math.hypot(pos[0] - d.position[0], pos[2] - d.position[2])).toBeLessThan(0.5)
+    // A restart draws a new door and the clue follows it (without ?door: the seeded draw).
+    await openSonia(page, { door: null, soniaFreeze: true, seed: 4 })
+    const correct = (await sonia(page)).soniaCorrectDoor
+    const after = await clues()
+    expect(after.map((c) => c.clue)).toEqual([0, 1, 2, 3].map((i) => i === correct))
+    expectNoErrors(errors)
+  })
+
+  test('a wrong door shows "Locked!" and shakes the screen for a moment; the hint about the clues appears', async ({ page }) => {
+    const errors = trackErrors(page)
+    await replayCdnFonts(page)
+    await toChase(page, { door: 2, soniaFreeze: true })
+    await expect(page.locator('[data-testid="sonia-locked"]')).toHaveCount(0)
+    await expect(page.locator('[data-testid="sonia-hint"]')).toHaveCount(0)
+    await tryDoor(page, 1)
+    await expect(page.locator('[data-testid="sonia-locked"]')).toHaveText('Låst!')
+    await expect(page.locator('[data-testid="sonia-locked"]')).toHaveAttribute('data-door', '1')
+    await expect(page.locator('body')).toHaveClass(/sonia-shake/)
+    await expect(page.locator('[data-testid="sonia-hint"]')).toBeVisible()
+    await ADVANCE(page, 0.6) // past SONIA_SHAKE_MS
+    await expect(page.locator('body')).not.toHaveClass(/sonia-shake/)
+    await expect(page.locator('[data-testid="sonia-locked"]')).toBeVisible()
+    await ADVANCE(page, 1.2) // past SONIA_LOCKED_MS
+    await expect(page.locator('[data-testid="sonia-locked"]')).toHaveCount(0)
     expectNoErrors(errors)
   })
 

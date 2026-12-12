@@ -28,6 +28,43 @@ export const SONIA_DOORS = [
   { index: 2, name: 'south', wall: 'maxZ', position: [5, 0, SONIA_HALL.maxZ], facing: [0, 0, -1], width: 1.4, height: 2.3 },
   { index: 3, name: 'west', wall: 'minX', position: [SONIA_HALL.minX, 0, 3], facing: [1, 0, 0], width: 1.4, height: 2.3 },
 ]
+// Clues to the correct door (SoniaClues.jsx): a strip of light under it and white chalk (magnesium) marks on its
+// handle. Only soniaCorrectDoor gets them. Tweak these after play-testing; sizes in metres, `width` as a fraction
+// of the door width.
+export const SONIA_CLUES = {
+  lightStrip: {
+    color: '#fff2c4',
+    width: 0.92, // x the door width
+    gap: 0.03, // height of the bright line right under the door
+    spill: 0.9, // how far the glow reaches into the hall
+    spillOpacity: 0.22, // strength of the glow on the floor (0 hides it)
+    lightIntensity: 0.35, // the small point light that spills on the floor (0 = none)
+    lightDistance: 3,
+  },
+  chalk: {
+    color: '#ffffff',
+    opacity: 0.9, // strength of the marks on the handle and the door around it
+    size: 1, // scales all marks (1 = about 12 cm streaks)
+    marks: 4, // number of smudges around the handle (the handle itself is always dusted)
+  },
+  // The handle every door has (the chalk sits on the correct door's): `offset` along the door from its centre
+  // (towards the right-hand side as seen from the hall), `height` above the floor.
+  handle: { offset: 0.32, height: 1.05, length: 0.16, color: '#b9bcc2' },
+}
+
+// Where a door's front face is: on the wall's centre plane, in front of it by half the wall plus the door slab (SoniaHall.jsx
+// puts the slab 0.03 in front of the wall face, 0.06 thick). `yaw` turns an object facing +z towards the hall.
+export const doorFacePose = (door) => ({
+  position: [door.position[0] + door.facing[0] * (SONIA_WALL / 2 + 0.06), 0, door.position[2] + door.facing[2] * (SONIA_WALL / 2 + 0.06)],
+  yaw: Math.atan2(door.facing[0], door.facing[2]),
+})
+
+// Lines Sonia says (generated voice until recordings exist, see utils/sounds.js): action -> translation key.
+export const SONIA_LINE_KEYS = { intro: 'soniaLineIntro', laugh: 'soniaLineLaugh', caught: 'soniaLineCaught', failed: 'soniaLineFailed', success: 'soniaLineSuccess' }
+// How long the "Locked!" text stays after a wrong door, and how long the screen shakes (ms).
+export const SONIA_LOCKED_MS = 1200
+export const SONIA_SHAKE_MS = 400
+
 // Horizontal distance from the player to a door's position within which the "Open" prompt shows and E / the button acts.
 export const DOOR_REACH = 2.2
 

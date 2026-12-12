@@ -117,6 +117,19 @@ Selmas klipp duckar musiken som Rasmus klipp gör.
 
 Texten visas också som bildtext på skärmen, och raderna ligger i `translations.js` (`selmaLine*`).
 
+#### Sonias klipp (gymnastikhallen, nivå 6) ⭐ NYTT!
+Läggs i `public/sounds/sv/` och `public/sounds/en/` med exakt dessa filnamn. Tills filerna finns spelas syntetiskt tal (repliken hämtas från
+`translations.js`, `soniaLine*`) och genererade ljud. Inga kodändringar behövs när riktiga klipp läggs dit. Klippen duckar musiken.
+Whoosh (volt/skruv), dunk (landning), dörrskrammel och jaktmusiken är genererade och har inga filer.
+
+| Filnamn | När | Svensk replik | English line |
+|---|---|---|---|
+| `sonia-intro.m4a` | Nivån startar (introt, hon gör en volt) | "Hitta rätt dörr!" | "Find the right door!" |
+| `sonia-laugh.m4a` | Fel dörr | "Hihi! Den var låst!" | "Hehe! That one was locked!" |
+| `sonia-caught.m4a` | Hon träffar dig | "Fick dig!" | "Got you!" |
+| `sonia-failed.m4a` | Game over | "Där tog det slut för dig!" | "That was the end of you!" |
+| `sonia-success.m4a` | Rätt dörr | "Wow, du hittade ut!" | "Wow, you found the way out!" |
+
 #### **kerstin-catch.m4a**
 - Exempel: "Kom hit!"
 
