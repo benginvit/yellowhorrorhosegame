@@ -591,3 +591,7 @@ body.ikea-shake canvas {
   .selma-caption { font-size: 22px; white-space: normal; width: 90vw; }
   .selma-timing { bottom: 40px; }
 }
+
+/* Sonia level (6): HUD door markers (SoniaStatus.jsx). Stage 1 placeholder styling. */
+.sonia-door-marks { margin-left: 10px; letter-spacing: 4px; }
+.sonia-door-mark[data-tried='true'] { opacity: 0.6; }

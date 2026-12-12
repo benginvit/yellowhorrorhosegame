@@ -16,6 +16,11 @@
 //               (serve: Rasmus walks to his seat, nothing carried; drink: he sits; deliverDrink: he sits and
 //               the player carries the lingonberry glass; drink and deliverDrink also start with
 //               ikeaDrinkAsked: true, i.e. "Lingondryck" already said; see getStartOverrides)
+//   ?door=N     Sonia level (6): the correct door is N (0-3) at every level start / restart instead of a
+//               random one (newSoniaDoor). Without it the door comes from the seeded rand(), so it is
+//               still the same for the same ?seed.
+//   ?soniaFreeze=1  Sonia level: Sonia never moves or hits (SoniaChaser skips the chase step); the phases,
+//               doors and the player are unaffected. Also switchable at runtime, see freezeSonia below.
 //   ?colliders=1  draw the level's collision boxes (utils/collision.js) as magenta
 //               wireframes (ColliderDebug.jsx). Test builds only; never IKEA (no colliders yet).
 //   ?freeze=1   freeze time: the Canvas runs with frameloop="never", so no
@@ -49,6 +54,11 @@
 //                 while no Canvas is live
 //   selma         Selma level (5): { selmaPhase, selmaNail, selmaStep, selmaMistakes } of the live game state
 //   stepResult(hit)  Selma level: report one timing moment (true = hit), as the timing UI does
+//   sonia         Sonia level (6): { soniaPhase, soniaCorrectDoor, soniaTriedDoors, soniaNearDoor, soniaWrongDoor,
+//                 frozen, motion } of the live game state; motion = Sonia's last frame
+//                 { position, yaw, motion, trick, t, spin, speedFactor, jumps, active } (null before her first frame)
+//   tryDoor(i)    Sonia level: try door i, as E / the "Open" button does with the door in reach (any door, any distance)
+//   freezeSonia(on)  Sonia level: freeze (true) / release (false) Sonia at runtime, like ?soniaFreeze=1
 //   emit(type)    fire a sound event ('hit', 'jumpscare', 'astrid'): light dip, particle burst
 //
 // Software GL and the frozen clock (BENG-91): the e2e suite renders on
@@ -99,6 +109,7 @@
 import { useEffect } from 'react'
 import { emitSoundEvent } from './utils/sounds'
 import { addAfterEffect, addEffect, useThree } from '@react-three/fiber'
+import { pickSoniaDoor, SONIA_DOORS } from './levels/soniaLayout'
 
 function mulberry32(seed) {
   let a = seed >>> 0
@@ -127,6 +138,12 @@ let ikeaStartPhase = 'intro'
 let makeRand = () => Math.random
 // Selma level (level 5): App registers a state getter and its stepResult; replaced inside the gate (no-op elsewhere).
 let registerSelma = () => () => {}
+// Sonia level (level 6): App registers a state getter, tryDoor and the motion getter; replaced inside the gate.
+let registerSonia = () => () => {}
+// ?door=N (test builds): the forced correct door, else null (random).
+let soniaForcedDoor = null
+// ?soniaFreeze=1 / freezeSonia(on) (test builds): Sonia does not move.
+let soniaFrozen = false
 // Replaced inside the gate below; stays a no-op component in prod builds.
 let TestModeProbe = () => null
 // Test builds only (see "Software GL and the frozen clock" above): unsubscribe of
@@ -146,6 +163,9 @@ if (import.meta.env.VITE_TEST_MODE === '1') {
   const phase = params.get('phase')
   showColliders = params.get('colliders') === '1'
   if (['ordering', 'serve', 'drink', 'deliverDrink'].includes(phase)) ikeaStartPhase = phase
+  const door = parseInt(params.get('door') ?? '', 10)
+  if (door >= 0 && door < SONIA_DOORS.length) soniaForcedDoor = door
+  soniaFrozen = params.get('soniaFreeze') === '1'
   source = mulberry32(seed)
 
   if (freeze) {
@@ -215,6 +235,21 @@ if (import.meta.env.VITE_TEST_MODE === '1') {
     })
     api.stepResult = stepResult
     return () => { delete api.selma; delete api.stepResult }
+  }
+  // sonia: the Sonia state of the live game state plus her last frame (see the header); tryDoor(i) is App's
+  // soniaTryDoor (the same transition as E / the "Open" button); freezeSonia(on) toggles the chase step.
+  registerSonia = (getState, tryDoor, getMotion) => {
+    const api = window.__YHH_TEST_MODE__
+    Object.defineProperty(api, 'sonia', {
+      configurable: true,
+      get() {
+        const { soniaPhase, soniaCorrectDoor, soniaTriedDoors, soniaNearDoor, soniaWrongDoor } = getState()
+        return { soniaPhase, soniaCorrectDoor, soniaTriedDoors, soniaNearDoor, soniaWrongDoor, frozen: soniaFrozen, motion: getMotion() }
+      },
+    })
+    api.tryDoor = tryDoor
+    api.freezeSonia = (on) => { soniaFrozen = Boolean(on) }
+    return () => { delete api.sonia; delete api.tryDoor; delete api.freezeSonia }
   }
   if (freeze) {
     // Render on the live Canvas (if any) and always move the frozen test clock: on a level
@@ -306,11 +341,30 @@ export function registerSelmaProbe(getState, stepResult) {
   return registerSelma(getState, stepResult)
 }
 
+/** Test builds: exposes Sonia's state, tryDoor(i), freezeSonia(on) and her motion on the test API. Returns the cleanup. */
+export function registerSoniaProbe(getState, tryDoor, getMotion) {
+  return registerSonia(getState, tryDoor, getMotion)
+}
+
+/**
+ * The correct door for a new start of the Sonia level: ?door=N in a test build, otherwise a random door
+ * (pickSoniaDoor over rand(): seeded in test builds, Math.random elsewhere). Called at every level start
+ * and after a restart, so the door differs between starts.
+ */
+export function newSoniaDoor() {
+  return soniaForcedDoor ?? pickSoniaDoor(source)
+}
+
+/** True only in a test build with ?soniaFreeze=1 or after freezeSonia(true): Sonia's chase does not step. */
+export function isSoniaFrozen() {
+  return soniaFrozen
+}
+
 /**
  * Game state applied on top of INITIAL_STATE when the game starts at a level:
  * currentLevel plus that level's start phase, chosen by level NAME (Kerstin ->
- * classroom intro 'seated', Rasmus -> IKEA 'intro', Selma -> 'intro'; Astrid + ?inside=1 -> inside
- * the house). `level` defaults to the URL's ?level=N (test / level-select builds);
+ * classroom intro 'seated', Rasmus -> IKEA 'intro', Selma -> 'intro', Sonia -> 'intro' with a new
+ * correct door; Astrid + ?inside=1 -> inside the house). `level` defaults to the URL's ?level=N (test / level-select builds);
  * the start-screen level buttons pass it explicitly. Values outside
  * 1..levels.length (and prod builds, where ?level is never read) give {} so the
  * game starts on level 1.
@@ -333,6 +387,10 @@ export function getStartOverrides(levels, level = levelRequest?.level) {
     }
   }
   if (name === 'Selma') overrides.selmaPhase = 'intro'
+  if (name === 'Sonia') {
+    overrides.soniaPhase = 'intro'
+    overrides.soniaCorrectDoor = newSoniaDoor()
+  }
   if (name === 'Astrid' && levelRequest?.inside && level === levelRequest.level) overrides.isInsideHouse = true
   return overrides
 }

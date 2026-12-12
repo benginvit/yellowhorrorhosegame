@@ -124,10 +124,28 @@ export const SELMA_LIGHTING = {
   flashlight: null,
 }
 
+// Gymnastics hall (level 6, Sonia): bright, cold sports-hall light from high windows, one shadow caster
+// (the directional, wide enough for the 20 x 16 m hall). The fog starts beyond the far wall so the
+// whole hall is readable (the player has to spot the clues on the doors in stage 2). Flashlight: none.
+export const SONIA_LIGHTING = {
+  ambient: { color: '#e4ecf7', intensity: 0.5 },
+  directional: {
+    color: '#eef4ff',
+    intensity: 0.6,
+    position: [8, 14, 6],
+    castShadow: true,
+    shadowMapSize: [1024, 1024],
+    shadowCamera: 16,
+  },
+  fog: { color: '#9aa6b5', near: 24, far: 60 },
+  flashlight: null,
+}
+
 const VARIANTS = {
   classroom: CLASSROOM_LIGHTING,
   ikea: IKEA_LIGHTING,
   selma: SELMA_LIGHTING,
+  sonia: SONIA_LIGHTING,
   outdoor: OUTDOOR_LIGHTING,
   houseInterior: HOUSE_INTERIOR_LIGHTING,
 }

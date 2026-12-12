@@ -319,7 +319,7 @@ test.describe('ikea-outcomes', () => {
     expectNoErrors(errors)
   })
 
-  test('level chain IKEA (4) -> Selma (5) -> Maria (6): the Selma intro runs, 15 hits win, the next level is Maria', async ({ page }) => {
+  test('level chain IKEA (4) -> Selma (5) -> Sonia (6): the Selma intro runs, 15 hits win, the next level is Sonia', async ({ page }) => {
     const errors = trackErrors(page)
     await replayCdnFonts(page)
     await toOrdering(page)
@@ -338,8 +338,9 @@ test.describe('ikea-outcomes', () => {
     expect((await selma()).selmaPhase).toBe('won')
     for (let i = 0; i < 40 && !(await page.locator('.victory-screen').isVisible()); i++) await ADVANCE(page, 0.25)
     await page.locator('.victory-screen .restart-btn').click()
-    await expect(hud).toContainText('6: Maria')
+    await expect(hud).toContainText('6: Sonia')
     expect((await selma()).selmaPhase).toBeNull()
+    expect(await page.evaluate(() => window.__YHH_TEST_MODE__.sonia.soniaPhase)).toBe('intro')
     expectNoErrors(errors)
   })
 
@@ -524,18 +525,18 @@ test.describe('level chain classroom (3) -> IKEA (4)', () => {
 
 })
 
-test.describe('ending after level 7', () => {
-  test('the ending says "7 characters"', async ({ page }) => {
+test.describe('ending after level 8', () => {
+  test('the ending says "8 characters"', async ({ page }) => {
     const errors = trackErrors(page)
     await replayCdnFonts(page)
-    await openFrozen(page, { level: 7 })
+    await openFrozen(page, { level: 8 })
     const setCamera = (x, z) => page.evaluate(([px, pz]) => window.__YHH_TEST_MODE__.camera.position.set(px, 1.6, pz), [x, z])
     await setCamera(8, -10) // the key
     await ADVANCE(page, 0.1, 1 / 20)
     await expect(page.locator('.hud-item.has-key')).toHaveCount(1)
     await setCamera(0, -17.4) // the house door (world z = -25 + 7.6)
     await ADVANCE(page, 0.1, 1 / 20)
-    await expect(page.locator('.victory-screen')).toContainText('alla 7 karaktärerna')
+    await expect(page.locator('.victory-screen')).toContainText('alla 8 karaktärerna')
     expectNoErrors(errors)
   })
 })
